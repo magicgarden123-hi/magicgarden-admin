@@ -1,0 +1,170 @@
+'use strict';
+// 매직가든 운영실 — 구글 로그인 → 게임 서버(admin·admin_data·bug_report)와 직접 주고받는다. 플레이어가 쓴 글은 항상 esc()로
+{
+const PROJECT = '5e6559f8-d9f7-4ee6-b224-cc85417a8947', CLIENT = '30706634807-vhpra22b6mjudmhg8uvs8fvtfplfhtsv.apps.googleusercontent.com';
+const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt() + ';'), J = JSON.stringify;
+const TABS = { reports: '제보', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고' };
+const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] } });
+const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) } }; };
+const copy = o => JSON.parse(J(o)), when = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const day = d => new Date(Date.now() + d * 864e5 + 9 * 36e5).toISOString().slice(0, 10) + 'T00:00';
+let token = '', cat = null, srv = {}, pub = EMPTY(), st = EMPTY(), reports = [], done = new Set(), tab = 'reports', q = '', table = 'crop', only = false, show = 60, rf = 'open', auto = false, busy = false, arm = '', note = '';
+const shots = new Map();
+
+// ---- 서버
+async function post(url, body, headers) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: J(body) });
+  if (r.status === 401) { token = ''; login(); throw new Error('다시 로그인해 주세요'); }
+  if (!r.ok) throw new Error('서버가 응답하지 않아요 (' + r.status + ')');
+  return r.json();
+}
+async function call(name, params) {
+  const r = (await post(`https://cloud-code.services.api.unity.com/v1/projects/${PROJECT}/scripts/${name}`, { params }, { Authorization: 'Bearer ' + token })).output;
+  if (!r || !r.ok) throw new Error((r && r.error ? r.error : '서버 오류') + (r && r.id ? ` (내 ID: ${r.id})` : ''));
+  return r;
+}
+async function onGoogle(res) {
+  $('#login').hidden = true; if (!cat) $('#main').textContent = '불러오는 중…';
+  try {
+    const a = await post('https://player-auth.services.api.unity.com/v1/authentication/external-token/google.com', { idProvider: 'google.com', token: res.credential, signInOnly: true }, { ProjectId: PROJECT });
+    token = a.idToken;
+    if (!cat) {
+      const [d, i] = await Promise.all([call('admin_data', {}), call('admin_icons', {})]);
+      const zip = new Blob([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
+      cat = await new Response(zip).json(); document.documentElement.style.setProperty('--icons', `url(data:image/webp;base64,${i.data})`);
+    }
+    await refresh(true);
+  } catch (e) { login(); fail(e); }
+}
+function login() {
+  $('#login').hidden = false; $('#refresh').hidden = $('#dock').hidden = true; if (!cat) $('#main').textContent = '';
+  const g = window.google?.accounts?.id; if (!g) { setTimeout(login, 300); return; }
+  g.initialize({ client_id: CLIENT, callback: onGoogle, auto_select: true, itp_support: true });
+  g.renderButton($('#gbtn'), { size: 'large', text: 'signin_with', locale: 'ko' }); g.prompt();
+}
+const fail = e => { note = e.message || '잠시 뒤에 다시 해 주세요'; $('#stat').textContent = note; dock(); };
+function take(r) { srv = r; pub = fill(r.pub && r.pub.state); done = new Set(r.done); }
+async function refresh(first) {
+  const b = $('#refresh'); b.hidden = false; b.disabled = true; b.textContent = '받는 중'; note = '';
+  try {
+    const clean = J(st) === J(pub), old = srv.pub?.version;
+    const [a, rep] = await Promise.all([call('admin', { action: 'load' }), getReports()]);
+    take(a); reports = rep;
+    if (first) { let d = null; try { d = JSON.parse(localStorage.getItem('draft') || 'null'); } catch (e) {} st = d && d.v === (srv.pub?.version || 0) ? fill(d.st) : copy(pub); }
+    else if (clean) st = copy(pub);
+    else if (old !== srv.pub?.version) note = '다른 기기에서 적용한 내용이 있어요. 바꾼 것을 버리고 다시 해 주세요';
+  } catch (e) { fail(e); }
+  b.disabled = false; b.textContent = '새로고침'; render();
+}
+async function getReports() {
+  const out = []; let after = '';
+  for (let i = 0; i < 10; i++) { const r = await call('bug_report', after ? { action: 'list', after } : { action: 'list' }); out.push(...r.reports); after = r.next; if (!after) break; }
+  return out;
+}
+async function shot(id) {
+  if (!shots.has(id)) shots.set(id, call('bug_report', { action: 'shot', id }).then(r => { const b = typeof r.shot === 'string' ? r.shot : r.shot?.jpg || ''; return /^[A-Za-z0-9+/=]+$/.test(b) ? 'data:image/jpeg;base64,' + b : ''; }).catch(() => { shots.delete(id); return ''; }));
+  return shots.get(id);
+}
+const seen = new IntersectionObserver(es => es.forEach(async e => { if (!e.isIntersecting) return; seen.unobserve(e.target); const s = await shot(e.target.dataset.shot); if (!s) { e.target.textContent = '사진을 못 불러왔어요'; return; } const m = new Image(); m.src = s; m.alt = '제보 화면'; e.target.replaceChildren(m); }), { rootMargin: '300px' });
+
+// ---- 바뀐 것
+function diff() {
+  let n = 0; for (const k of new Set([...Object.keys(pub.values), ...Object.keys(st.values)])) if (J(pub.values[k]) !== J(st.values[k])) n++;
+  for (const k of ['events', 'notices']) { const a = new Map(pub[k].map(x => [x.id, J(x)])); for (const x of st[k]) { if (a.get(x.id) !== J(x)) n++; a.delete(x.id); } n += a.size; }
+  for (const k in st.settings) if (J(pub.settings[k]) !== J(st.settings[k])) n++;
+  return n;
+}
+function dock() {
+  const n = cat ? diff() : 0; $('#dock').hidden = !token || (!n && !note);
+  $('#msg').textContent = note || `아직 게임에 안 들어간 것 ${n}개`; $('#msg').className = note ? 'bad' : '';
+  $('#apply').disabled = busy || !n; $('#undo').hidden = !n; $('#undo').textContent = arm === 'undo' ? '정말 버리기' : '바꾼 것 버리기';
+  if (cat) $('#stat').textContent = (srv.pub ? `게임에 적용: ${when(srv.pub.at)}` : '아직 게임에 적용한 것이 없어요') + (srv.pre ? ` · 나에게만 먼저: ${when(srv.pre.at)}` : '');
+}
+function touch() { note = ''; arm = ''; try { localStorage.setItem('draft', J({ v: srv.pub?.version || 0, st })); } catch (e) {} dock(); }
+function review() {
+  const r = LiveCore.compile(cat, st, 1), ul = (h, a, c) => a.length ? `<h2 class="${c}">${h}</h2><ul>${a.slice(0, 60).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  const d = $('#dlg'); d.className = '';
+  d.innerHTML = ul('고쳐야 해요', r.errs, 'bad') + ul('확인해 주세요', r.warns, 'bad') + ul('게임에 적용될 내용', r.notes, '') + (r.notes.length + r.errs.length + r.warns.length ? '' : '<p>모든 값이 앱의 원래 값으로 돌아가요.</p>') + `<div class="acts">${r.errs.length ? '' : '<button class="go" data-send="publish">모두에게 적용</button><button data-send="preview">나에게만 먼저</button>'}<button data-close>닫기</button></div><p class="bad" id="dmsg" role="alert"></p>`;
+  if (!d.open) d.showModal();
+}
+async function send(action, btn) {
+  if (busy) return; busy = true; $('#dlg').querySelectorAll('button').forEach(b => b.disabled = true); if (btn) btn.textContent = '적용하는 중';
+  try {
+    const r = LiveCore.compile(cat, st, 1), body = { sheet: r.sheet, att: r.att, notices: r.notices, state: st };
+    take(await call('admin', action === 'rollback' ? { action } : { action, json: J(body), n: srv.pub?.version || 0 }));
+    if (action !== 'preview') { st = copy(pub); try { localStorage.removeItem('draft'); } catch (e) {} }
+    note = ''; $('#dlg').close(); render();
+  } catch (e) { if ($('#dlg').open) { $('#dlg').querySelectorAll('button').forEach(b => b.disabled = false); if (btn) btn.textContent = '다시 적용'; $('#dmsg').textContent = e.message; } else fail(e); }
+  busy = false; dock();
+}
+
+// ---- 화면
+const key = (r, f) => `${r.t}.${r.i}.${f}`;
+function field(r, f) {
+  const b = r.f[f], k = key(r, f), c = k in st.values, v = c ? st.values[k] : b, arr = Array.isArray(b), txt = typeof b === 'string', long = txt && (f === 'description' || f.endsWith('Dialog')), s = x => esc(arr ? x.join(', ') : x);
+  return `<label class="${c ? 'ch ' : ''}${long || arr ? 'w' : ''}">${esc(cat.tables[r.t].f[f] || '값')}${long ? `<textarea data-k="${esc(k)}" maxlength="600">${esc(v)}</textarea>` : `<input data-k="${esc(k)}" ${txt || arr ? '' : 'inputmode="decimal"'} value="${s(v)}">`}${c ? `<small>원래 ${s(b)}</small>` : ''}</label>`;
+}
+function list() {
+  const s = q.trim().toLowerCase(), rows = cat.rows.filter(r => (s || only || r.t === table) && (!s || (r.n + ' ' + r.i + ' ' + (r.t === 'config' ? Object.keys(r.f)[0] : '')).toLowerCase().includes(s)) && (!only || Object.keys(r.f).some(f => key(r, f) in st.values)));
+  $('#list').innerHTML = rows.slice(0, show).map(r => `<div class="row"><div class="nm ${r.g === undefined ? 'x' : ''}">${r.g === undefined ? '' : `<div class="ic" style="background-position:${-(r.g % 20) * 48}px ${-Math.floor(r.g / 20) * 48}px"></div>`}<div><b>${esc(r.n)}</b><small>${esc(cat.tables[r.t].name)}${r.c ? ' · 자주 쓰는 것' : ''}</small></div></div><div class="fs">${Object.keys(r.f).map(f => field(r, f)).join('')}</div></div>`).join('') + (rows.length > show ? `<button id="more">더 보기 (${rows.length - show}개 남음)</button>` : rows.length ? '' : '<p>찾는 것이 없어요.</p>');
+}
+const inp = (a, i, k, l, t = 'text', x = '') => `<label ${t === 'area' ? 'class="w"' : ''}>${l}${t === 'area' ? `<textarea data-a="${a}" data-i="${i}" data-f="${k}" ${x}>${esc(st[a][i][k])}</textarea>` : `<input type="${t}" data-a="${a}" data-i="${i}" data-f="${k}" value="${esc(st[a][i][k])}" ${x}>`}</label>`;
+const views = {
+  reports() {
+    const base = reports.filter(r => auto || !String(r.text).startsWith('[자동]')), n = base.filter(r => !done.has(r.id)).length, rows = base.filter(r => rf === 'all' || (rf === 'done') === done.has(r.id)).slice(0, 100);
+    return `<div class="bar two"><select id="rf" aria-label="보기"><option value="open" ${rf === 'open' ? 'selected' : ''}>안 본 것 ${n}개</option><option value="done" ${rf === 'done' ? 'selected' : ''}>처리한 것</option><option value="all" ${rf === 'all' ? 'selected' : ''}>모두</option></select><label class="ck"><input type="checkbox" id="auto" ${auto ? 'checked' : ''}>자동 보고도</label></div>` +
+      (rows.map(r => `<article class="rep ${r.hasShot ? '' : 'no'} ${done.has(r.id) ? 'ok' : ''}">${r.hasShot ? `<button class="shot" data-shot="${esc(r.id)}" aria-label="사진 크게 보기">사진 받는 중</button>` : ''}<div><b>${esc(KIND[r.kind] || r.kind)} · ${esc(r.village || '이름 없는 마을')}</b><small>${esc(when(r.at))}${r.version ? ' · ' + esc(r.version) : ''}${r.device ? ' · ' + esc(r.device) : ''}${r.level ? ' · Lv ' + esc(r.level) : ''}</small><p>${esc(r.text)}</p><button data-done="${esc(r.id)}">${done.has(r.id) ? '안 본 것으로' : '처리함'}</button></div></article>`).join('') || '<p>여기에 해당하는 제보가 없어요.</p>');
+  },
+  values: () => `<div class="bar"><input id="q" type="search" placeholder="밀, 은행, 출석… 이름으로 찾기" aria-label="찾기" value="${esc(q)}"><select id="table" aria-label="종류">${Object.entries(cat.tables).map(([k, t]) => `<option value="${k}" ${k === table ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select><label class="ck"><input type="checkbox" id="only" ${only ? 'checked' : ''}>바꾼 것만</label></div><p class="hint">칸을 비우면 원래 값으로 돌아가요. 가공품 값은 작물 값을 자동으로 따라가요.</p><div id="list"></div>`,
+  events: () => `<p class="hint">한국 시간이에요. 끝나면 값이 저절로 돌아와요.</p>${st.events.map((e, i) => `<div class="form">${inp('events', i, 'title', '이름 (로비에 보여요)', 'text', 'maxlength="30"')}${inp('events', i, 'from', '시작', 'datetime-local')}${inp('events', i, 'until', '끝', 'datetime-local')}${inp('events', i, 'cropMult', '작물 파는 값 배율', 'number', 'min="0.1" max="5" step="0.1"')}${inp('events', i, 'attGems', '출석 보석 (0 = 그대로)', 'number', 'min="0"')}${inp('events', i, 'attWeek', '7일째 보석 (0 = 그대로)', 'number', 'min="0"')}<button data-del="events" data-i="${i}">이벤트 지우기</button></div>`).join('')}<button id="add" class="go">이벤트 만들기</button>`,
+  notices: () => `<p class="hint">모든 유저에게 보여요. 선물은 한 사람이 한 번만 받아요.</p><datalist id="items">${cat.rows.filter(r => ['item', 'crop', 'facility'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist>${st.notices.map((e, i) => `<div class="form">${inp('notices', i, 'title', '제목', 'text', 'maxlength="30"')}${inp('notices', i, 'from', '보이기 시작', 'datetime-local')}${inp('notices', i, 'until', '끝', 'datetime-local')}${inp('notices', i, 'text', '글', 'area', 'maxlength="300"')}${inp('notices', i, 'gold', '골드', 'number', 'min="0"')}${inp('notices', i, 'gems', '보석', 'number', 'min="0"')}${inp('notices', i, 'item', '아이템 (이름으로 찾기)', 'text', 'list="items"')}${inp('notices', i, 'count', '아이템 개수', 'number', 'min="0"')}<button data-del="notices" data-i="${i}">공지 지우기</button></div>`).join('')}<button id="add" class="go">공지 쓰기</button>`,
+  settings() {
+    const s = st.settings, t = (k, l, p = '') => `<label>${l}<input data-s="${k}" value="${esc(s[k])}" placeholder="${esc(p)}"></label>`;
+    return `<h2>서버 점검</h2><p class="hint">켜면 운영자 말고는 게임에 들어올 수 없어요.</p><div class="form"><label class="ck"><input type="checkbox" data-s="maintenance" ${s.maintenance ? 'checked' : ''}>점검 중</label>${t('maintenanceText', '안내 한 줄', '오후 3시에 끝나요')}</div><h2>최신 버전만 들어오게</h2><p class="hint">스토어에 새 버전이 올라온 뒤에 적으세요. 지금 앱은 ${esc(cat.version)}이에요.</p><div class="form">${t('minAndroid', '안드로이드 최소 버전', cat.version)}${t('urlAndroid', '플레이 스토어 주소')}${t('minIos', '아이폰 최소 버전', cat.version)}${t('urlIos', '앱스토어 주소', 'https://apps.apple.com/…')}</div><h2>잠시 닫을 기능</h2><div class="form">${Object.entries(cat.features).map(([k, n]) => `<label class="ck"><input type="checkbox" data-off="${k}" ${s.off.includes(k) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div>${srv.back ? `<h2>되돌리기</h2><p class="hint">게임에 적용한 것을 바로 전 내용으로 돌려요.</p><button id="back">${arm === 'back' ? '정말 되돌리기' : '바로 전으로 되돌리기'}</button>` : ''}`;
+  }
+};
+function render() {
+  if (!cat) return;
+  $('#nav').innerHTML = Object.entries(TABS).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('');
+  $('#main').innerHTML = views[tab](); if (tab === 'values') list();
+  document.querySelectorAll('[data-shot]').forEach(x => seen.observe(x)); dock();
+}
+
+// ---- 누르기
+document.addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (t.id === 'q') { q = t.value; show = 60; list(); }
+  else if (d.s) { st.settings[d.s] = t.type === 'checkbox' ? t.checked : t.value.trim(); touch(); }
+  else if (d.off) { const o = new Set(st.settings.off); t.checked ? o.add(d.off) : o.delete(d.off); st.settings.off = [...o]; touch(); }
+  else if (d.a) { st[d.a][d.i][d.f] = t.type === 'number' ? Number(t.value) : t.value; touch(); }
+});
+document.addEventListener('change', e => {
+  const t = e.target, k = t.dataset.k;
+  if (t.id === 'rf') { rf = t.value; render(); } else if (t.id === 'auto') { auto = t.checked; render(); }
+  else if (t.id === 'table') { table = t.value; q = ''; show = 60; render(); } else if (t.id === 'only') { only = t.checked; show = 60; list(); }
+  if (!k) return;
+  const r = cat.rows.find(r => Object.keys(r.f).some(f => key(r, f) === k)), f = k.slice(k.lastIndexOf('.') + 1), b = r.f[f]; let v = t.value;
+  if (!v.trim()) v = b;
+  else if (Array.isArray(b)) { v = v.split(',').map(x => x.trim() === '' ? NaN : Number(x)); if (v.length !== b.length || v.some(x => !(x >= 0))) { note = `숫자 ${b.length}개를 쉼표로 적어 주세요`; dock(); return; } }
+  else if (typeof b === 'number') { v = Number(v.replace(/,/g, '')); if (!(v >= 0)) { note = '0 이상 숫자를 적어 주세요'; dock(); return; } }
+  if (J(v) === J(b)) delete st.values[k]; else st.values[k] = v;
+  const box = document.createElement('div'); box.innerHTML = field(r, f); t.closest('label').replaceWith(box.firstElementChild); touch();
+});
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) { if (e.target.closest('dialog.pic')) $('#dlg').close(); return; }
+  const d = t.dataset;
+  if (d.tab) { tab = d.tab; arm = ''; render(); scrollTo(0, 0); }
+  else if (t.id === 'refresh') refresh();
+  else if (t.id === 'more') { show += 60; list(); }
+  else if (t.id === 'add') { const id = Date.now().toString(36); st[tab].push(tab === 'events' ? { id, title: '', from: day(0), until: day(3), cropMult: 1, attGems: 0, attWeek: 0 } : { id, title: '', text: '', from: day(0), until: day(7), gold: 0, gems: 0, item: '', count: 0 }); touch(); render(); }
+  else if (d.del) { if (d.arm) { st[d.del].splice(+d.i, 1); touch(); render(); } else { d.arm = 1; t.textContent = '정말 지우기'; } }
+  else if (t.id === 'undo') { if (arm === 'undo') { st = copy(pub); touch(); render(); } else { arm = 'undo'; dock(); } }
+  else if (t.id === 'back') { if (arm === 'back') { arm = ''; t.disabled = true; await send('rollback'); } else { arm = 'back'; t.textContent = '정말 되돌리기'; } }
+  else if (t.id === 'apply') review();
+  else if (d.send) send(d.send, t);
+  else if (d.close !== undefined) $('#dlg').close();
+  else if (d.shot) { const s = await shot(d.shot); if (!s) return; const g = $('#dlg'), m = new Image(); m.src = s; m.alt = '제보 화면'; g.className = 'pic'; g.replaceChildren(m); g.showModal(); }
+  else if (d.done) { done.has(d.done) ? done.delete(d.done) : done.add(d.done); render(); call('admin', { action: 'done', json: J([...done]) }).catch(fail); }
+});
+login();
+}

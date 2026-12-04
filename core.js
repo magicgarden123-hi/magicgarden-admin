@@ -1,0 +1,136 @@
+// 매직가든 운영실: 바꾼 내용을 검사하고 게임이 읽는 값표로 바꾼다 (가공품 값 식은 MagicGardenBuilder.ApplyProcessedPrices와 같음)
+//  cat = live.py catalog가 만든 값 목록 · st = 운영실에서 바꾼 내용 {values, events, notices, settings}
+(function (root) {
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const rint = x => { const f = Math.floor(x), d = x - f; return d > .5 || (d === .5 && f % 2) ? f + 1 : f; };   // Unity RoundToInt와 같게
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function baseOf(cat) {
+  if (cat._base) return cat._base;
+  const b = {};
+  for (const r of cat.rows) { b[r.t] = b[r.t] || {}; b[r.t][r.i] = Object.assign(b[r.t][r.i] || {}, r.f); }
+  return cat._base = b;
+}
+function names(cat) { if (!cat._names) { cat._names = {}; for (const r of cat.rows) for (const f in r.f) cat._names[`${r.t}.${r.i}.${f}`] = r.t === 'config' ? r.n : `${r.n} · ${cat.tables[r.t].f[f] || f}`; } return cat._names; }
+
+function prices(cat) {
+  const b = baseOf(cat), p = {};
+  for (const t of ['item', 'crop']) for (const i in b[t]) if (has(b[t][i], 'sellPrice')) p[i] = b[t][i].sellPrice;
+  return p;
+}
+function derived(cat, price0, fixed) {
+  const C = cat.core, item = baseOf(cat).item, price = {}, done = new Set(fixed);
+  for (const k in price0) if (!has(C.markup, k) || done.has(k)) price[k] = price0[k];
+  for (let n = 0; n < 6; n++) for (const r of C.recipes) {
+    if (done.has(r.o) || !has(C.markup, r.o) || !has(item, r.o) || r.in.some(s => !has(price, s[0]))) continue;
+    const total = r.in.reduce((a, s) => a + price[s[0]] * s[1], 0);
+    price[r.o] = Math.max(1, rint(total * C.markup[r.o] / Math.max(1, r.n)));
+    done.add(r.o);
+  }
+  const best = Object.assign({}, price);
+  for (let n = 0; n < 6; n++) for (const r of C.recipes) {
+    if (!has(best, r.o) || r.g > 0) continue;
+    const total = r.in.reduce((a, s) => a + (price[s[0]] || 0) * s[1], 0);
+    if (total <= 0) continue;
+    const ratio = best[r.o] * Math.max(1, r.n) / total;
+    for (const s of r.in) if (has(price, s[0])) best[s[0]] = Math.max(best[s[0]], price[s[0]] * ratio);
+  }
+  return [price, { wheatBuyPrice: Math.ceil(best.wheat * 1.05), potatoBuyPrice: Math.ceil(best.potato * 1.05) }];
+}
+// 판매가를 바꾸면 가공품·곡물 가게·거래소 값도 따라간다 (over = {'표.ID.칸': 값}, 직접 정한 값이 먼저)
+function follow(cat, over) {
+  if (!Object.keys(over).some(k => k.endsWith('.sellPrice'))) return over;
+  const p0 = prices(cat), p1 = Object.assign({}, p0), fixed = [], out = Object.assign({}, over), M = cat.core.markup;
+  for (const k in over) { const [t, i, f] = k.split('.'); if (f === 'sellPrice') { p1[i] = over[k]; if (t === 'item' && has(M, i)) fixed.push(i); } }
+  const [a, ga] = derived(cat, p0, []), [b, gb] = derived(cat, p1, fixed);
+  const put = (k, v) => { if (!has(out, k)) out[k] = v; };
+  for (const i in M) if (a[i] !== b[i]) put(`item.${i}.sellPrice`, b[i]);
+  for (const k in gb) if (ga[k] !== gb[k]) put('config.main.' + k, gb[k]);
+  let changed = false;
+  const pool = cat.core.pool.map(e => {
+    const o = a[e.id] || 0, n = has(b, e.id) ? b[e.id] : p1[e.id] || 0;
+    if (e.kind === 0 && o > 0 && n > o) { changed = true; return Object.assign({}, e, { price: Math.ceil(e.price * n / o) }); }
+    return e;
+  });
+  if (changed) out['config.main.exchangePool'] = pool;
+  return out;
+}
+function patches(over) {
+  const m = new Map();
+  for (const k in over) { const [t, i, f] = k.split('.'), key = t + '.' + i; if (!m.has(key)) m.set(key, { t, id: i, d: {} }); m.get(key).d[f] = over[k]; }
+  return [...m.values()].map(x => ({ t: x.t, id: x.id, json: JSON.stringify(x.d), keys: Object.keys(x.d) }));
+}
+
+function compile(cat, st, version) {
+  const errs = [], warns = [], notes = [], B = baseOf(cat), L = names(cat), s = st.settings || {}, A = ['attendanceGems', 'attendanceWeekGems'].map(k => 'config.main.' + k);
+  const when = (x, what) => { const t = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x || '') ? Date.parse(x + ':00+09:00') / 1000 : NaN; if (!(t > 0)) { errs.push(what + '날짜를 정해 주세요'); return 0; } return t; };
+  const cut = v => { v = String(v); return v.length > 30 ? v.slice(0, 30) + '…' : v; };
+  const int = v => Math.floor(Number(v) || 0);
+  function read(vals, what) {
+    const over = {};
+    for (const key in vals || {}) {
+      let v = vals[key];
+      const [t, i, f] = key.split('.'), cur = B[t] && has(B[t], i) && has(B[t][i], f) ? B[t][i][f] : undefined, l = what + (L[key] || key);
+      if (cur === undefined) { errs.push(l + ': 지금 앱에 없는 값이에요'); continue; }
+      if (Array.isArray(cur)) { if (!Array.isArray(v) || v.length !== cur.length || v.some(x => typeof x !== 'number' || !(x >= 0))) { errs.push(`${l}: 숫자 ${cur.length}개를 쉼표로 적어 주세요`); continue; } }
+      else if (typeof cur === 'string') {
+        if (typeof v !== 'string' || v.length > 600 || (!v.trim() && cur)) { errs.push(l + ': 글이 비었거나 너무 길어요'); continue; }
+        const tok = x => (x.match(/\{\w*\}/g) || []).sort().join();
+        if (tok(v) !== tok(cur)) { errs.push(l + ': { } 로 된 자리는 그대로 두어야 해요'); continue; }
+      } else {
+        if (typeof v !== 'number' || !(v >= 0) || v > 2e9) { errs.push(l + ': 0 이상 숫자여야 해요'); continue; }
+        if (t === 'config' ? cat.core.types[f] !== 'float' : !['growSeconds', 'buildSeconds', 'seconds'].includes(f)) v = rint(v);
+        if (cur > 0 && (v > cur * 10 || v < cur / 10)) warns.push(`${l}: ${cur} → ${v} (10배 넘게 바뀌어요)`);
+      }
+      if (same(v, cur)) continue;
+      over[key] = v; notes.push(`${l}: ${cut(cur)} → ${cut(v)}`);
+    }
+    for (const i of new Set(Object.keys(over).filter(k => /^crop\..*\.(sellPrice|seedCost)$/.test(k)).map(k => k.split('.')[1]))) {
+      const g = k => has(over, `crop.${i}.${k}`) ? over[`crop.${i}.${k}`] : B.crop[i][k];
+      if (g('seedCost') >= g('sellPrice')) warns.push(`${what}${B.crop[i].displayName}: 씨앗 값이 파는 값 이상이라 손해예요`);
+    }
+    return over;
+  }
+  const over = read(st.values, ''), ground = follow(cat, over), events = [], attEv = [], att0 = k => has(over, k) ? over[k] : B.config.main[k.split('.')[2]];
+  for (const e of st.events || []) {
+    const nm = `[이벤트 ${e.title || '이름 없음'}] `, a = when(e.from, nm), b = when(e.until, nm), ev = read(e.values, nm), mult = Number(e.cropMult) || 1;
+    if (b <= a) errs.push(nm + '끝나는 때가 시작보다 늦어야 해요');
+    if (!(mult >= .1 && mult <= 5)) errs.push(nm + '작물 값 배율은 0.1~5배까지예요');
+    if (mult !== 1) {
+      for (const i in B.crop) { const k = `crop.${i}.sellPrice`, v = has(over, k) ? over[k] : B.crop[i].sellPrice; if (v > 0 && !has(ev, k)) ev[k] = Math.max(1, rint(v * mult)); }
+      notes.push(`${nm}작물 파는 값 ${mult}배`);
+    }
+    const g = int(e.attGems) || att0(A[0]), w = int(e.attWeek) || att0(A[1]);
+    if (int(e.attGems) || int(e.attWeek)) { ev[A[0]] = g; ev[A[1]] = w; notes.push(`${nm}출석 보석 ${g}개 · 7일째 ${w}개`); attEv.push({ from: a, until: b, gems: g, week: w }); }
+    const full = follow(cat, Object.assign({}, over, ev)), d = {};
+    for (const k in full) if (!same(full[k], ground[k])) d[k] = full[k];
+    events.push({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) });
+  }
+  const att = { gems: att0(A[0]), week: att0(A[1]), events: attEv };
+  if ([att, ...attEv].some(x => x.gems > 100 || x.week > 300)) errs.push('출석 보석은 하루 100개 · 7일째 300개까지예요');
+  const off = (s.off || []).filter(f => has(cat.features, f));
+  for (const [k, u, n] of [['minAndroid', 'urlAndroid', '안드로이드'], ['minIos', 'urlIos', '아이폰']]) {
+    if (s[u] && !/^https:\/\/(play\.google\.com|apps\.apple\.com)\//.test(s[u])) errs.push(n + ' 스토어 주소가 이상해요');
+    if (!s[k]) continue;
+    if (!/^\d+\.\d+\.\d+$/.test(s[k])) errs.push(`${n} 최소 버전은 0.18.51처럼 적어 주세요`);
+    warns.push(`${n}: ${s[k]}보다 옛 버전은 못 들어와요. 스토어에 새 버전이 올라와 있어야 해요`);
+    if (!s[u]) errs.push(n + ' 스토어 주소를 적어 주세요');
+  }
+  if (s.maintenance) warns.push('점검 중이 켜져 있어요. 운영자 말고는 아무도 못 들어와요');
+  if (off.length) notes.push('닫은 기능: ' + off.map(f => cat.features[f]).join(', '));
+  const notices = (st.notices || []).map(n => {
+    const nm = `[공지 ${n.title || '제목 없음'}] `, a = when(n.from, nm), b = when(n.until, nm), g = int(n.gold), m = int(n.gems), it = String(n.item || ''), c = it ? int(n.count) : 0;
+    if (!String(n.title || '').trim() || !String(n.text || '').trim()) errs.push(nm + '제목과 글을 적어 주세요');
+    if (b <= a) errs.push(nm + '끝나는 때가 시작보다 늦어야 해요');
+    if (String(n.title).length > 30 || String(n.text).length > 300) errs.push(nm + '제목 30자 · 글 300자까지예요');
+    if (g < 0 || g > 1e7 || m < 0 || m > 1000 || c < 0 || c > 9999) errs.push(nm + '선물은 골드 1,000만 · 보석 1,000 · 아이템 9,999개까지예요');
+    if (it && !['item', 'crop', 'facility'].some(t => has(B[t], it))) errs.push(nm + '없는 아이템이에요: ' + it);
+    if (it && c < 1) errs.push(nm + '아이템 개수를 적어 주세요');
+    notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, c && `${it} ${c}개`].filter(Boolean).join(' · ') || '선물 없음'));
+    return { id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: '', until: b * 1000, at: a * 1000 };
+  });
+  const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events };
+  return { sheet, att, notices, errs, warns, notes };
+}
+root.LiveCore = { compile };
+})(typeof module === 'object' && module.exports ? module.exports : window);
