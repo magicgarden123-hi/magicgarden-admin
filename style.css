@@ -13,3 +13,4 @@ input,select,textarea{color:var(--ink);background:var(--field);border:1px solid 
 #dock{position:fixed;inset:auto 0 0;background:var(--field);border-top:2px solid var(--top);padding:10px max(5vw,16px) max(10px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#dock p{margin:0;flex:1 1 200px}.bad{color:var(--bad)}
 dialog{border:0;border-radius:12px;background:var(--bg);color:var(--ink);padding:20px;width:min(560px,94vw);max-height:90dvh;overflow:auto}dialog::backdrop{background:#000a}dialog li{overflow-wrap:anywhere}dialog ul{padding-left:20px;margin:4px 0 12px}.acts{display:flex;flex-wrap:wrap;gap:10px}dialog.pic{padding:0;width:auto;max-width:96vw;background:#000}dialog.pic img{display:block;max-width:96vw;max-height:88dvh}
 @media(max-width:600px){.row,.bar:not(.two){grid-template-columns:minmax(0,1fr)}.rep:not(.no){grid-template-columns:110px minmax(0,1fr);gap:12px}.shot{min-height:150px}}
+#gbtn{color-scheme:light}
