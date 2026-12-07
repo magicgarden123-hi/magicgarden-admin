@@ -5,8 +5,8 @@ const PROJECT = '5e6559f8-d9f7-4ee6-b224-cc85417a8947', CLIENT = '30706634807-vh
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt() + ';'), J = JSON.stringify;
 const TABS = { stats: '현황', reports: '제보', players: '플레이어', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고' };
 let found = null, findMsg = '';   // v0.18.55 [플레이어] 찾은 사람
-const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] }, ww: { look: 50, cap: 10000, outer: 20, tiers: {} } });
-const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } } }; };
+const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] }, ww: { look: 50, cap: 10000, outer: 20, tiers: {} }, att: { item: '', count: 0, weekItem: '', weekCount: 0 } });
+const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } }, att: { ...e.att, ...(o.att || {}) } }; };
 const copy = o => JSON.parse(J(o)), when = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const day = d => new Date(Date.now() + d * 864e5 + 9 * 36e5).toISOString().slice(0, 10) + 'T00:00';
 let token = '', cat = null, srv = {}, pub = EMPTY(), st = EMPTY(), reports = [], stats = null, done = new Set(), tab = 'reports', q = '', table = 'crop', only = false, show = 60, rf = 'open', auto = false, busy = false, arm = '', note = '';
@@ -74,6 +74,7 @@ function diff() {
   for (const k of ['events', 'notices']) { const a = new Map(pub[k].map(x => [x.id, J(x)])); for (const x of st[k]) { if (a.get(x.id) !== J(x)) n++; a.delete(x.id); } n += a.size; }
   for (const k in st.settings) if (J(pub.settings[k]) !== J(st.settings[k])) n++;
   if (J(pub.ww) !== J(st.ww)) n++;   // v0.18.54 금주의 일꾼 기준
+  if (J(pub.att) !== J(st.att)) n++;   // v0.18.55 기본 출석 아이템
   return n;
 }
 function dock() {
@@ -141,7 +142,7 @@ const views = {
       (rows.map(r => `<article class="rep ${r.hasShot ? '' : 'no'} ${done.has(r.id) ? 'ok' : ''}">${r.hasShot ? `<button class="shot" data-shot="${esc(r.id)}" aria-label="사진 크게 보기">사진 받는 중</button>` : ''}<div><b>${esc(KIND[r.kind] || r.kind)} · ${esc(r.village || '이름 없는 마을')}</b><small>${esc(when(r.at))}${r.version ? ' · ' + esc(r.version) : ''}${r.device ? ' · ' + esc(r.device) : ''}${r.level ? ' · Lv ' + esc(r.level) : ''}</small><p>${esc(r.text)}</p>${r.target && (r.kind === 'village_name' || r.kind === 'worker_name') ? `<button data-rename="${esc(r.id)}">${r.kind === 'village_name' ? '마을 이름 바꾸기' : '일꾼 이름 바꾸기'}</button> ` : ''}<button data-done="${esc(r.id)}">${done.has(r.id) ? '안 본 것으로' : '처리함'}</button></div></article>`).join('') || '<p>여기에 해당하는 제보가 없어요.</p>');
   },
   values: () => `<div class="bar"><input id="q" type="search" placeholder="밀, 은행, 출석… 이름으로 찾기" aria-label="찾기" value="${esc(q)}"><select id="table" aria-label="종류">${Object.entries(cat.tables).map(([k, t]) => `<option value="${k}" ${k === table ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select><label class="ck"><input type="checkbox" id="only" ${only ? 'checked' : ''}>바꾼 것만</label></div><p class="hint">칸을 비우면 원래 값으로 돌아가요. 가공품 값은 작물 값을 자동으로 따라가요.</p><div id="list"></div>`,
-  events: () => `<p class="hint">한국 시간이에요. 끝나면 값이 저절로 돌아와요.</p><datalist id="items">${cat.rows.filter(r => ['item', 'crop'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist>${st.events.map((e, i) => `<div class="form">${inp('events', i, 'title', '이름 (로비에 보여요)', 'text', 'maxlength="30"')}${inp('events', i, 'from', '시작', 'datetime-local')}${inp('events', i, 'until', '끝', 'datetime-local')}${inp('events', i, 'cropMult', '작물 파는 값 배율', 'number', 'min="0.1" max="5" step="0.1"')}${inp('events', i, 'attGems', '출석 보석 (0 = 그대로)', 'number', 'min="0"')}${inp('events', i, 'attWeek', '7일째 보석 (0 = 그대로)', 'number', 'min="0"')}${inp('events', i, 'attItem', '출석 선물 아이템 (이름으로 찾기)', 'text', 'list="items"')}${inp('events', i, 'attCount', '출석 선물 개수', 'number', 'min="0" max="99"')}<button data-del="events" data-i="${i}">이벤트 지우기</button></div>`).join('')}<button id="add" class="go">이벤트 만들기</button>`,
+  events: () => `<p class="hint">한국 시간이에요. 끝나면 값이 저절로 돌아와요.</p><datalist id="items">${cat.rows.filter(r => ['item', 'crop'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist>${attBase()}${st.events.map((e, i) => `<div class="form">${inp('events', i, 'title', '이름 (로비에 보여요)', 'text', 'maxlength="30"')}${inp('events', i, 'from', '시작', 'datetime-local')}${inp('events', i, 'until', '끝', 'datetime-local')}${inp('events', i, 'cropMult', '작물 파는 값 배율', 'number', 'min="0.1" max="5" step="0.1"')}${inp('events', i, 'attGems', '출석 보석 (0 = 그대로)', 'number', 'min="0"')}${inp('events', i, 'attWeek', '7일째 보석 (0 = 그대로)', 'number', 'min="0"')}${inp('events', i, 'attItem', '출석 선물 아이템 (이름으로 찾기)', 'text', 'list="items"')}${inp('events', i, 'attCount', '출석 선물 개수', 'number', 'min="0" max="99"')}<button data-del="events" data-i="${i}">이벤트 지우기</button></div>`).join('')}<button id="add" class="go">이벤트 만들기</button>`,
   players: () => `<p class="hint">설정 화면의 문의 ID나 친구 코드(마을이름#1234)로 찾아요. 선물은 [공지]에서 '받는 사람'에 ID를 넣어 보내요.</p><div class="bar"><input id="pq" type="search" placeholder="문의 ID 또는 마을이름#1234" aria-label="플레이어 찾기"><button id="find" class="go">찾기</button></div>${findMsg ? `<p class="bad">${esc(findMsg)}</p>` : ''}${found ? `<div class="tiles">${[['마을', found.village || found.code || '—'], ['레벨', 'Lv ' + found.lv], ['마을 단계', found.hall], ['골드', Number(found.gold).toLocaleString('ko-KR') + 'G'], ['보석', found.gems], ['마지막 접속', found.last || '—'], ['처음 접속', found.first || '—'], ['앱 버전', (found.ver || '—') + ' · ' + (found.os || '')], ['튜토리얼', found.funnel + '번째 메인']].map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div><p class="hint">ID: ${esc(found.id)}</p><button data-gift="${esc(found.id)}">이 사람에게 선물 공지 쓰기</button> <button data-rename-p="${esc(found.id)}">마을 이름 바꾸기</button>` : ''}`,
   notices: () => `<p class="hint">모든 유저에게 보여요(받는 사람을 적으면 그 사람만). 선물은 한 사람이 한 번만 받아요. [나에게만 먼저]로 먼저 확인하세요.</p><datalist id="items">${cat.rows.filter(r => ['item', 'crop', 'facility'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist>${st.notices.map((e, i) => `<div class="form">${inp('notices', i, 'title', '제목', 'text', 'maxlength="30"')}${inp('notices', i, 'from', '보이기 시작', 'datetime-local')}${inp('notices', i, 'until', '끝', 'datetime-local')}${inp('notices', i, 'text', '글', 'area', 'maxlength="300"')}${inp('notices', i, 'gold', '골드', 'number', 'min="0"')}${inp('notices', i, 'gems', '보석', 'number', 'min="0"')}${inp('notices', i, 'item', '아이템 (이름으로 찾기)', 'text', 'list="items"')}${inp('notices', i, 'count', '아이템 개수', 'number', 'min="0"')}${inp('notices', i, 'to', '받는 사람 ID (비우면 모두)', 'text', 'maxlength="64"')}<p class="hint">받은 사람 ${Number((srv.claims || {})['d_' + e.id] || 0)}명</p><button data-del="notices" data-i="${i}">공지 지우기</button></div>`).join('')}<button id="add" class="go">공지 쓰기</button>`,
   settings() {
@@ -165,6 +166,11 @@ function funnelView() {
   const f = (stats && stats.funnel) || {}, ks = Object.keys(f).map(Number).sort((a, b) => a - b);
   if (!ks.length) return '';
   return rows('튜토리얼 어디까지 (메인 퀘스트)', ks.map(k => [k === 0 ? '마을 만듦' : k + '번째 끝냄', f[k]]));
+}
+// v0.18.55 기본 출석 선물 칸 (이벤트 없는 날)
+function attBase() {
+  const a = st.att, f = (k, l, t, x) => `<label>${l}<input type="${t}" data-att="${k}" value="${esc(a[k])}" ${x}></label>`;
+  return `<div class="form"><b>기본 출석 선물 (이벤트가 없는 날)</b>${f('item', '매일 아이템 (이름으로 찾기)', 'text', 'list="items"')}${f('count', '개수', 'number', 'min="0" max="99"')}${f('weekItem', '7일째 아이템 (비우면 매일 것)', 'text', 'list="items"')}${f('weekCount', '개수', 'number', 'min="0" max="99"')}<p class="hint">보석과 같이 줘요. 비워 두면 보석만. 이벤트에 아이템이 있으면 그 기간엔 이벤트 것을 줘요.</p></div>`;
 }
 async function findPlayer() {
   const v = ($('#pq')?.value || '').trim(); if (!v) return;
@@ -196,6 +202,7 @@ document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (t.id === 'q') { q = t.value; show = 60; list(); }
   else if (d.s) { st.settings[d.s] = t.type === 'checkbox' ? t.checked : t.value.trim(); touch(); }
+  else if (d.att) { st.att[d.att] = t.type === 'number' ? Number(t.value) : t.value.trim(); touch(); }
   else if (d.w) { st.ww[d.w] = Number(t.value); touch(); if (d.w === 'look') t.parentNode.querySelector('small').textContent = `일 점수 = ${100 - (Number(t.value) || 0)}`; }
   else if (d.wt) { const v = Number(t.value), T = LiveCore.WW_TIER, def = d.wt in T ? T[d.wt] : 1; if (v === def) delete st.ww.tiers[d.wt]; else st.ww.tiers[d.wt] = v; touch(); }
   else if (d.off) { const o = new Set(st.settings.off); t.checked ? o.add(d.off) : o.delete(d.off); st.settings.off = [...o]; touch(); }

@@ -118,7 +118,11 @@ function compile(cat, st, version) {
     for (const k in full) if (!same(full[k], ground[k])) d[k] = full[k];
     events.push({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) });
   }
-  const att = { gems: att0(A[0]), week: att0(A[1]), events: attEv };
+  // v0.18.55 기본 출석 아이템 (매일 · 7일째) — 서버 gems.js가 이벤트에 아이템이 없으면 이걸 준다
+  const SA = st.att || {}, bi = String(SA.item || '').trim(), bc = Math.min(99, int(SA.count) || 0), wi = String(SA.weekItem || '').trim(), wc2 = Math.min(99, int(SA.weekCount) || 0);
+  for (const x of [bi, wi]) if (x && !cat.rows.some(r => r.i === x)) errs.push('기본 출석 아이템을 목록에서 골라 주세요');
+  const att = { gems: att0(A[0]), week: att0(A[1]), item: bc > 0 ? bi : '', count: bi ? bc : 0, weekItem: wc2 > 0 ? wi : '', weekCount: wi ? wc2 : 0, events: attEv };
+  if (att.item || att.weekItem) notes.push(`기본 출석 아이템: ${att.item} ${att.count} / ${att.weekItem} ${att.weekCount}`);
   if ([att, ...attEv].some(x => x.gems > 100 || x.week > 300)) errs.push('출석 보석은 하루 100개 · 7일째 300개까지예요');
   // v0.18.54 금주의 일꾼 기준 (서버 social.js가 읽음) — 옷 등급표는 앱의 옷 전부, 정하지 않은 옷 = WW_TIER 기본 또는 1
   const W = st.ww || {}, wl = Number(W.look ?? 50), wc = Number(W.cap ?? 10000), wo = Number(W.outer ?? 20), tiers = {};
