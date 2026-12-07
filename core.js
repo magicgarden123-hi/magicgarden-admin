@@ -102,6 +102,20 @@ function compile(cat, st, version) {
     return over;
   }
   const over = read(st.values, ''), ground = follow(cat, over), events = [], attEv = [], att0 = k => has(over, k) ? over[k] : B.config.main[k.split('.')[2]];
+  // v0.18.56 출석 7일 표 (날마다 보석·아이템) — 서버 gems.js가 그날 칸을 주고, 앱 도장판이 sheet.att로 그린다
+  const SA = st.att || {}, defG = d => d === 6 ? att0(A[1]) : att0(A[0]);
+  const oldDays = () => [0, 1, 2, 3, 4, 5, 6].map(d => d === 6 && SA.weekItem ? { item: SA.weekItem, count: SA.weekCount } : { item: SA.item, count: SA.count });
+  const days = (Array.isArray(SA.days) && SA.days.length === 7 ? SA.days : oldDays()).map((x, d) => {
+    x = x || {};
+    const g = x.gems === '' || x.gems == null ? defG(d) : int(x.gems), it = String(x.item || '').trim(), c = Math.min(99, int(x.count));
+    if (g < 0 || g > 300) errs.push(`출석 ${d + 1}일째: 보석은 0~300개예요`);
+    if (it && !cat.rows.some(r => r.i === it)) errs.push(`출석 ${d + 1}일째: 아이템을 목록에서 골라 주세요`);
+    if (it && c < 1) errs.push(`출석 ${d + 1}일째: 아이템 개수를 적어 주세요`);
+    return { gems: g, item: c > 0 ? it : '', count: it ? c : 0 };
+  });
+  const nmOf = i => { const r = cat.rows.find(x => x.i === i); return r ? r.n : i; };
+  const dayText = (x, d) => `${d + 1}일째 ` + ([x.gems && `보석 ${x.gems}`, x.count && `${nmOf(x.item)} ${x.count}개`].filter(Boolean).join(' + ') || '없음');
+  days.forEach((x, d) => { if (x.gems !== defG(d) || x.count) notes.push('출석 ' + dayText(x, d)); });
   for (const e of st.events || []) {
     const nm = `[이벤트 ${e.title || '이름 없음'}] `, a = when(e.from, nm), b = when(e.until, nm), ev = read(e.values, nm), mult = Number(e.cropMult) || 1;
     if (b <= a) errs.push(nm + '끝나는 때가 시작보다 늦어야 해요');
@@ -112,18 +126,19 @@ function compile(cat, st, version) {
     }
     const g = int(e.attGems) || att0(A[0]), w = int(e.attWeek) || att0(A[1]);
     const ai = String(e.attItem || '').trim(), ac = int(e.attCount) || 0;   // v0.18.55
-    if (ai && ac > 0) { if (int(e.attGems) || int(e.attWeek)) { ev[A[0]] = g; ev[A[1]] = w; } if (!cat.rows.some(r => r.i === ai)) errs.push(nm + '출석 아이템을 목록에서 골라 주세요'); attEv.push({ from: a, until: b, gems: g, week: w, item: ai, count: Math.min(99, ac) }); notes.push(`${nm}출석 보석 ${g}개 · 7일째 ${w}개 + 아이템 ${ai} ${ac}개`); }
-    else if (int(e.attGems) || int(e.attWeek)) { ev[A[0]] = g; ev[A[1]] = w; notes.push(`${nm}출석 보석 ${g}개 · 7일째 ${w}개`); attEv.push({ from: a, until: b, gems: g, week: w }); }
+    let evDays = null;
+    if (ai && ac > 0 || int(e.attGems) || int(e.attWeek)) {
+      if (ai && !cat.rows.some(r => r.i === ai)) errs.push(nm + '출석 아이템을 목록에서 골라 주세요');
+      if (int(e.attGems) || int(e.attWeek)) { ev[A[0]] = g; ev[A[1]] = w; }
+      evDays = days.map((x, d) => ({ gems: (d === 6 ? int(e.attWeek) : int(e.attGems)) || x.gems, item: ai && ac > 0 ? ai : x.item, count: ai && ac > 0 ? Math.min(99, ac) : x.count }));
+      attEv.push({ from: a, until: b, gems: g, week: w, days: evDays });
+      notes.push(nm + '출석: ' + evDays.map(dayText).join(' · '));
+    }
     const full = follow(cat, Object.assign({}, over, ev)), d = {};
     for (const k in full) if (!same(full[k], ground[k])) d[k] = full[k];
-    events.push({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) });
+    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) }, evDays ? { att: evDays } : {}));
   }
-  // v0.18.55 기본 출석 아이템 (매일 · 7일째) — 서버 gems.js가 이벤트에 아이템이 없으면 이걸 준다
-  const SA = st.att || {}, bi = String(SA.item || '').trim(), bc = Math.min(99, int(SA.count) || 0), wi = String(SA.weekItem || '').trim(), wc2 = Math.min(99, int(SA.weekCount) || 0);
-  for (const x of [bi, wi]) if (x && !cat.rows.some(r => r.i === x)) errs.push('기본 출석 아이템을 목록에서 골라 주세요');
-  const att = { gems: att0(A[0]), week: att0(A[1]), item: bc > 0 ? bi : '', count: bi ? bc : 0, weekItem: wc2 > 0 ? wi : '', weekCount: wi ? wc2 : 0, events: attEv };
-  if (att.item || att.weekItem) notes.push(`기본 출석 아이템: ${att.item} ${att.count} / ${att.weekItem} ${att.weekCount}`);
-  if ([att, ...attEv].some(x => x.gems > 100 || x.week > 300)) errs.push('출석 보석은 하루 100개 · 7일째 300개까지예요');
+  const att = { gems: days[0].gems, week: days[6].gems, item: '', count: 0, days, events: attEv };
   // v0.18.54 금주의 일꾼 기준 (서버 social.js가 읽음) — 옷 등급표는 앱의 옷 전부, 정하지 않은 옷 = WW_TIER 기본 또는 1
   const W = st.ww || {}, wl = Number(W.look ?? 50), wc = Number(W.cap ?? 10000), wo = Number(W.outer ?? 20), tiers = {};
   if (!(wl >= 0 && wl <= 100)) errs.push('금주의 일꾼: 옷 점수 비율은 0~100이에요');
@@ -159,7 +174,7 @@ function compile(cat, st, version) {
     notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, c && `${it} ${c}개`].filter(Boolean).join(' · ') || '선물 없음'));
     return { id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000 };
   });
-  const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events };
+  const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events, att: days };
   return { sheet, att, notices, ww, errs, warns, notes };
 }
 root.LiveCore = { compile, WW_TIER };

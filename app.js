@@ -5,7 +5,7 @@ const PROJECT = '5e6559f8-d9f7-4ee6-b224-cc85417a8947', CLIENT = '30706634807-vh
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt() + ';'), J = JSON.stringify;
 const TABS = { stats: '현황', reports: '제보', players: '플레이어', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고' };
 let found = null, findMsg = '';   // v0.18.55 [플레이어] 찾은 사람
-const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] }, ww: { look: 50, cap: 10000, outer: 20, tiers: {} }, att: { item: '', count: 0, weekItem: '', weekCount: 0 } });
+const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] }, ww: { look: 50, cap: 10000, outer: 20, tiers: {} }, att: {} });
 const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } }, att: { ...e.att, ...(o.att || {}) } }; };
 const copy = o => JSON.parse(J(o)), when = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const day = d => new Date(Date.now() + d * 864e5 + 9 * 36e5).toISOString().slice(0, 10) + 'T00:00';
@@ -84,17 +84,30 @@ function dock() {
   if (cat) $('#stat').textContent = (srv.pub ? `게임에 적용: ${when(srv.pub.at)}` : '아직 게임에 적용한 것이 없어요') + (srv.pre ? ` · 나에게만 먼저: ${when(srv.pre.at)}` : '');
 }
 function touch() { note = ''; arm = ''; try { localStorage.setItem('draft', J({ v: srv.pub?.version || 0, st })); } catch (e) {} dock(); }
+// v0.18.56 적용 전 확인창: 지금 적용된 것과 달라지는 것만 + 비밀번호
+const pwBox = () => `<label class="w">비밀번호<input id="pw" type="password" inputmode="numeric" autocomplete="off" maxlength="20"></label>`;
 function review() {
   const r = LiveCore.compile(cat, st, 1), ul = (h, a, c) => a.length ? `<h2 class="${c}">${h}</h2><ul>${a.slice(0, 60).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  let was = []; try { was = LiveCore.compile(cat, pub, 1).notes; } catch (e) {}
+  const add = r.notes.filter(x => !was.includes(x)), gone = was.filter(x => !r.notes.includes(x));
   const d = $('#dlg'); d.className = '';
-  d.innerHTML = ul('고쳐야 해요', r.errs, 'bad') + ul('확인해 주세요', r.warns, 'bad') + ul('게임에 적용될 내용', r.notes, '') + (r.notes.length + r.errs.length + r.warns.length ? '' : '<p>모든 값이 앱의 원래 값으로 돌아가요.</p>') + `<div class="acts">${r.errs.length ? '' : '<button class="go" data-send="preview">나에게만 먼저</button><button data-send="publish">모두에게 적용</button>'}<button data-close>닫기</button></div><p class="bad" id="dmsg" role="alert"></p>`;
+  d.innerHTML = ul('고쳐야 해요', r.errs, 'bad') + ul('확인해 주세요', r.warns, 'bad') + ul('새로 적용돼요', add, '') + ul('원래대로 돌아가요 (지금 적용된 것에서 빠져요)', gone, '') + (add.length + gone.length ? '' : '<p>지금 적용된 것과 달라지는 게 없어요.</p>') + (r.notes.length ? `<details><summary>적용 뒤 전체 내용 (${r.notes.length}개)</summary><ul>${r.notes.slice(0, 120).map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '') + (r.errs.length ? '' : pwBox()) + `<div class="acts">${r.errs.length ? '' : '<button class="go" data-send="preview">나에게만 먼저</button><button data-send="publish">모두에게 적용</button>'}<button data-close>닫기</button></div><p class="bad" id="dmsg" role="alert"></p>`;
   if (!d.open) d.showModal();
+  $('#pw')?.focus();
+}
+function rollbackAsk() {
+  const d = $('#dlg'); d.className = '';
+  d.innerHTML = `<h2 class="bad">되돌리기</h2><p>바로 전에 적용했던 상태로 돌아가요. 지금 적용된 것은 없어져요.</p>${pwBox()}<div class="acts"><button class="go" data-send="rollback">되돌리기</button><button data-close>닫기</button></div><p class="bad" id="dmsg" role="alert"></p>`;
+  if (!d.open) d.showModal();
+  $('#pw')?.focus();
 }
 async function send(action, btn) {
+  const pw = ($('#pw')?.value || '').trim();
+  if (!pw) { $('#dmsg').textContent = '비밀번호를 적어 주세요'; $('#pw')?.focus(); return; }
   if (busy) return; busy = true; $('#dlg').querySelectorAll('button').forEach(b => b.disabled = true); if (btn) btn.textContent = '적용하는 중';
   try {
     const r = LiveCore.compile(cat, st, 1), body = { sheet: r.sheet, att: r.att, notices: r.notices, ww: r.ww, state: st };
-    take(await call('admin', action === 'rollback' ? { action } : { action, json: J(body), n: srv.pub?.version || 0 }));
+    take(await call('admin', action === 'rollback' ? { action, pw } : { action, json: J(body), n: srv.pub?.version || 0, pw }));
     if (action !== 'preview') { st = copy(pub); try { localStorage.removeItem('draft'); } catch (e) {} }
     note = ''; $('#dlg').close(); render();
   } catch (e) { if ($('#dlg').open) { $('#dlg').querySelectorAll('button').forEach(b => b.disabled = false); if (btn) btn.textContent = '다시 적용'; $('#dmsg').textContent = e.message; } else fail(e); }
@@ -167,10 +180,16 @@ function funnelView() {
   if (!ks.length) return '';
   return rows('튜토리얼 어디까지 (메인 퀘스트)', ks.map(k => [k === 0 ? '마을 만듦' : k + '번째 끝냄', f[k]]));
 }
-// v0.18.55 기본 출석 선물 칸 (이벤트 없는 날)
+// v0.18.56 출석 7일 표 (날마다 보석·아이템). 보석 칸을 비우면 앱 기본값
+const cfgOf = k => { const v = st.values['config.main.' + k]; if (v !== undefined) return v; const r = cat.rows.find(x => x.t === 'config' && k in x.f); return r ? r.f[k] : 0; };
+function attDays() {
+  const a = st.att || {};
+  if (Array.isArray(a.days) && a.days.length === 7) return a.days.map(x => ({ ...x }));
+  return [0, 1, 2, 3, 4, 5, 6].map(d => d === 6 && a.weekItem ? { gems: null, item: a.weekItem, count: a.weekCount } : { gems: null, item: a.item || '', count: a.count || 0 });
+}
 function attBase() {
-  const a = st.att, f = (k, l, t, x) => `<label>${l}<input type="${t}" data-att="${k}" value="${esc(a[k])}" ${x}></label>`;
-  return `<div class="form"><b>기본 출석 선물 (이벤트가 없는 날)</b>${f('item', '매일 아이템 (이름으로 찾기)', 'text', 'list="items"')}${f('count', '개수', 'number', 'min="0" max="99"')}${f('weekItem', '7일째 아이템 (비우면 매일 것)', 'text', 'list="items"')}${f('weekCount', '개수', 'number', 'min="0" max="99"')}<p class="hint">보석과 같이 줘요. 비워 두면 보석만. 이벤트에 아이템이 있으면 그 기간엔 이벤트 것을 줘요.</p></div>`;
+  const ds = attDays();
+  return `<div class="form"><b>출석 보상 7일 표 (이벤트가 없는 날)</b>${ds.map((x, d) => `<label>${d + 1}일째 보석<input type="number" data-att="${d}.gems" value="${x.gems == null ? '' : esc(x.gems)}" placeholder="${esc(cfgOf(d === 6 ? 'attendanceWeekGems' : 'attendanceGems'))}" min="0" max="300"></label><label>아이템<input type="text" data-att="${d}.item" value="${esc(x.item || '')}" list="items"></label><label>개수<input type="number" data-att="${d}.count" value="${esc(x.count || 0)}" min="0" max="99"></label>`).join('')}<p class="hint">보석 0 + 아이템 = 보석 대신 아이템. 보석 칸을 비우면 기본값. 이벤트 기간엔 이벤트에 적은 보석·아이템이 이 표를 덮어요.</p></div>`;
 }
 async function findPlayer() {
   const v = ($('#pq')?.value || '').trim(); if (!v) return;
@@ -202,7 +221,7 @@ document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (t.id === 'q') { q = t.value; show = 60; list(); }
   else if (d.s) { st.settings[d.s] = t.type === 'checkbox' ? t.checked : t.value.trim(); touch(); }
-  else if (d.att) { st.att[d.att] = t.type === 'number' ? Number(t.value) : t.value.trim(); touch(); }
+  else if (d.att) { const [i, f] = d.att.split('.'), ds = attDays(); ds[+i][f] = f === 'item' ? t.value.trim() : t.value === '' ? null : Number(t.value); st.att = { days: ds }; touch(); }
   else if (d.w) { st.ww[d.w] = Number(t.value); touch(); if (d.w === 'look') t.parentNode.querySelector('small').textContent = `일 점수 = ${100 - (Number(t.value) || 0)}`; }
   else if (d.wt) { const v = Number(t.value), T = LiveCore.WW_TIER, def = d.wt in T ? T[d.wt] : 1; if (v === def) delete st.ww.tiers[d.wt]; else st.ww.tiers[d.wt] = v; touch(); }
   else if (d.off) { const o = new Set(st.settings.off); t.checked ? o.add(d.off) : o.delete(d.off); st.settings.off = [...o]; touch(); }
@@ -232,7 +251,7 @@ document.addEventListener('click', async e => {
   else if (t.id === 'add') { const id = Date.now().toString(36); st[tab].push(tab === 'events' ? { id, title: '', from: day(0), until: day(3), cropMult: 1, attGems: 0, attWeek: 0, attItem: '', attCount: 0 } : { id, title: '', text: '', from: day(0), until: day(7), gold: 0, gems: 0, item: '', count: 0, to: '' }); touch(); render(); }
   else if (d.del) { if (d.arm) { st[d.del].splice(+d.i, 1); touch(); render(); } else { d.arm = 1; t.textContent = '정말 지우기'; } }
   else if (t.id === 'undo') { if (arm === 'undo') { st = copy(pub); touch(); render(); } else { arm = 'undo'; dock(); } }
-  else if (t.id === 'back') { if (arm === 'back') { arm = ''; t.disabled = true; await send('rollback'); } else { arm = 'back'; t.textContent = '정말 되돌리기'; } }
+  else if (t.id === 'back') rollbackAsk();
   else if (t.id === 'apply') review();
   else if (d.send) send(d.send, t);
   else if (d.close !== undefined) $('#dlg').close();
