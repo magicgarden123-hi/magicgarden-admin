@@ -111,7 +111,9 @@ function compile(cat, st, version) {
       notes.push(`${nm}작물 파는 값 ${mult}배`);
     }
     const g = int(e.attGems) || att0(A[0]), w = int(e.attWeek) || att0(A[1]);
-    if (int(e.attGems) || int(e.attWeek)) { ev[A[0]] = g; ev[A[1]] = w; notes.push(`${nm}출석 보석 ${g}개 · 7일째 ${w}개`); attEv.push({ from: a, until: b, gems: g, week: w }); }
+    const ai = String(e.attItem || '').trim(), ac = int(e.attCount) || 0;   // v0.18.55
+    if (ai && ac > 0) { if (int(e.attGems) || int(e.attWeek)) { ev[A[0]] = g; ev[A[1]] = w; } if (!cat.rows.some(r => r.i === ai)) errs.push(nm + '출석 아이템을 목록에서 골라 주세요'); attEv.push({ from: a, until: b, gems: g, week: w, item: ai, count: Math.min(99, ac) }); notes.push(`${nm}출석 보석 ${g}개 · 7일째 ${w}개 + 아이템 ${ai} ${ac}개`); }
+    else if (int(e.attGems) || int(e.attWeek)) { ev[A[0]] = g; ev[A[1]] = w; notes.push(`${nm}출석 보석 ${g}개 · 7일째 ${w}개`); attEv.push({ from: a, until: b, gems: g, week: w }); }
     const full = follow(cat, Object.assign({}, over, ev)), d = {};
     for (const k in full) if (!same(full[k], ground[k])) d[k] = full[k];
     events.push({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) });
@@ -151,7 +153,7 @@ function compile(cat, st, version) {
     if (it && !['item', 'crop', 'facility'].some(t => has(B[t], it))) errs.push(nm + '없는 아이템이에요: ' + it);
     if (it && c < 1) errs.push(nm + '아이템 개수를 적어 주세요');
     notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, c && `${it} ${c}개`].filter(Boolean).join(' · ') || '선물 없음'));
-    return { id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: '', until: b * 1000, at: a * 1000 };
+    return { id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000 };
   });
   const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events };
   return { sheet, att, notices, ww, errs, warns, notes };
