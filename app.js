@@ -4,8 +4,8 @@
 const PROJECT = '5e6559f8-d9f7-4ee6-b224-cc85417a8947', CLIENT = '30706634807-vhpra22b6mjudmhg8uvs8fvtfplfhtsv.apps.googleusercontent.com';
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt() + ';'), J = JSON.stringify;
 const TABS = { stats: '현황', reports: '제보', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고' };
-const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] } });
-const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) } }; };
+const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] }, ww: { look: 50, cap: 10000, outer: 20, tiers: {} } });
+const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } } }; };
 const copy = o => JSON.parse(J(o)), when = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const day = d => new Date(Date.now() + d * 864e5 + 9 * 36e5).toISOString().slice(0, 10) + 'T00:00';
 let token = '', cat = null, srv = {}, pub = EMPTY(), st = EMPTY(), reports = [], stats = null, done = new Set(), tab = 'reports', q = '', table = 'crop', only = false, show = 60, rf = 'open', auto = false, busy = false, arm = '', note = '';
@@ -72,6 +72,7 @@ function diff() {
   let n = 0; for (const k of new Set([...Object.keys(pub.values), ...Object.keys(st.values)])) if (J(pub.values[k]) !== J(st.values[k])) n++;
   for (const k of ['events', 'notices']) { const a = new Map(pub[k].map(x => [x.id, J(x)])); for (const x of st[k]) { if (a.get(x.id) !== J(x)) n++; a.delete(x.id); } n += a.size; }
   for (const k in st.settings) if (J(pub.settings[k]) !== J(st.settings[k])) n++;
+  if (J(pub.ww) !== J(st.ww)) n++;   // v0.18.54 금주의 일꾼 기준
   return n;
 }
 function dock() {
@@ -90,7 +91,7 @@ function review() {
 async function send(action, btn) {
   if (busy) return; busy = true; $('#dlg').querySelectorAll('button').forEach(b => b.disabled = true); if (btn) btn.textContent = '적용하는 중';
   try {
-    const r = LiveCore.compile(cat, st, 1), body = { sheet: r.sheet, att: r.att, notices: r.notices, state: st };
+    const r = LiveCore.compile(cat, st, 1), body = { sheet: r.sheet, att: r.att, notices: r.notices, ww: r.ww, state: st };
     take(await call('admin', action === 'rollback' ? { action } : { action, json: J(body), n: srv.pub?.version || 0 }));
     if (action !== 'preview') { st = copy(pub); try { localStorage.removeItem('draft'); } catch (e) {} }
     note = ''; $('#dlg').close(); render();
@@ -142,9 +143,16 @@ const views = {
   notices: () => `<p class="hint">모든 유저에게 보여요. 선물은 한 사람이 한 번만 받아요.</p><datalist id="items">${cat.rows.filter(r => ['item', 'crop', 'facility'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist>${st.notices.map((e, i) => `<div class="form">${inp('notices', i, 'title', '제목', 'text', 'maxlength="30"')}${inp('notices', i, 'from', '보이기 시작', 'datetime-local')}${inp('notices', i, 'until', '끝', 'datetime-local')}${inp('notices', i, 'text', '글', 'area', 'maxlength="300"')}${inp('notices', i, 'gold', '골드', 'number', 'min="0"')}${inp('notices', i, 'gems', '보석', 'number', 'min="0"')}${inp('notices', i, 'item', '아이템 (이름으로 찾기)', 'text', 'list="items"')}${inp('notices', i, 'count', '아이템 개수', 'number', 'min="0"')}<button data-del="notices" data-i="${i}">공지 지우기</button></div>`).join('')}<button id="add" class="go">공지 쓰기</button>`,
   settings() {
     const s = st.settings, t = (k, l, p = '') => `<label>${l}<input data-s="${k}" value="${esc(s[k])}" placeholder="${esc(p)}"></label>`;
-    return `<h2>서버 점검</h2><p class="hint">켜면 운영자 말고는 게임에 들어올 수 없어요.</p><div class="form"><label class="ck"><input type="checkbox" data-s="maintenance" ${s.maintenance ? 'checked' : ''}>점검 중</label>${t('maintenanceText', '안내 한 줄', '오후 3시에 끝나요')}</div><h2>최신 버전만 들어오게</h2><p class="hint">스토어에 새 버전이 올라온 뒤에 적으세요. 지금 앱은 ${esc(cat.version)}이에요.</p><div class="form">${t('minAndroid', '안드로이드 최소 버전', cat.version)}${t('urlAndroid', '플레이 스토어 주소')}${t('minIos', '아이폰 최소 버전', cat.version)}${t('urlIos', '앱스토어 주소', 'https://apps.apple.com/…')}</div><h2>잠시 닫을 기능</h2><div class="form">${Object.entries(cat.features).map(([k, n]) => `<label class="ck"><input type="checkbox" data-off="${k}" ${s.off.includes(k) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div>${srv.back ? `<h2>되돌리기</h2><p class="hint">게임에 적용한 것을 바로 전 내용으로 돌려요.</p><button id="back">${arm === 'back' ? '정말 되돌리기' : '바로 전으로 되돌리기'}</button>` : ''}`;
+    return `<h2>서버 점검</h2><p class="hint">켜면 운영자 말고는 게임에 들어올 수 없어요.</p><div class="form"><label class="ck"><input type="checkbox" data-s="maintenance" ${s.maintenance ? 'checked' : ''}>점검 중</label>${t('maintenanceText', '안내 한 줄', '오후 3시에 끝나요')}</div><h2>최신 버전만 들어오게</h2><p class="hint">스토어에 새 버전이 올라온 뒤에 적으세요. 지금 앱은 ${esc(cat.version)}이에요.</p><div class="form">${t('minAndroid', '안드로이드 최소 버전', cat.version)}${t('urlAndroid', '플레이 스토어 주소')}${t('minIos', '아이폰 최소 버전', cat.version)}${t('urlIos', '앱스토어 주소', 'https://apps.apple.com/…')}</div><h2>잠시 닫을 기능</h2><div class="form">${Object.entries(cat.features).map(([k, n]) => `<label class="ck"><input type="checkbox" data-off="${k}" ${s.off.includes(k) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div>${srv.back ? `<h2>되돌리기</h2><p class="hint">게임에 적용한 것을 바로 전 내용으로 돌려요.</p><button id="back">${arm === 'back' ? '정말 되돌리기' : '바로 전으로 되돌리기'}</button>` : ''}` + wwView();
   }
 };
+// v0.18.54 금주의 일꾼 기준 (점검 탭 아래) — 적용하면 이번 주 순위부터 바뀜
+function wwView() {
+  const w = st.ww, T = LiveCore.WW_TIER, num = (k, l, h) => `<label>${l}<input type="number" inputmode="numeric" data-w="${k}" value="${esc(w[k])}"><small>${h}</small></label>`;
+  const cl = cat.rows.filter(r => r.t === 'cloth').map(r => { const v = r.i in w.tiers ? w.tiers[r.i] : r.i in T ? T[r.i] : 1;
+    return `<label class="tier">${esc(r.f.displayName || r.i)}<select data-wt="${esc(r.i)}">${[0, 1, 2, 3, 4].map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`; }).join('');
+  return `<h2>금주의 일꾼 기준</h2><p class="hint">점수 = 옷 점수 + 일 점수 (합 100). 적용하면 이번 주 순위부터 바뀌어요.</p><div class="form">${num('look', '옷 점수 비율 (0~100)', `일 점수 = ${100 - (Number(w.look) || 0)}`)}${num('cap', '일 만점 횟수 (한 주)', '이만큼 일하면 일 점수 만점')}${num('outer', '겉옷 무게 % (0~100)', '옷 점수 중 겉옷 몫')}</div><h3>옷 등급 (0 = 속옷 ~ 4 = 최고)</h3><div class="form tiers">${cl}</div>`;
+}
 function render() {
   if (!cat) return;
   $('#nav').innerHTML = Object.entries(TABS).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('');
@@ -157,6 +165,8 @@ document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (t.id === 'q') { q = t.value; show = 60; list(); }
   else if (d.s) { st.settings[d.s] = t.type === 'checkbox' ? t.checked : t.value.trim(); touch(); }
+  else if (d.w) { st.ww[d.w] = Number(t.value); touch(); if (d.w === 'look') t.parentNode.querySelector('small').textContent = `일 점수 = ${100 - (Number(t.value) || 0)}`; }
+  else if (d.wt) { const v = Number(t.value), T = LiveCore.WW_TIER, def = d.wt in T ? T[d.wt] : 1; if (v === def) delete st.ww.tiers[d.wt]; else st.ww.tiers[d.wt] = v; touch(); }
   else if (d.off) { const o = new Set(st.settings.off); t.checked ? o.add(d.off) : o.delete(d.off); st.settings.off = [...o]; touch(); }
   else if (d.a) { st[d.a][d.i][d.f] = t.type === 'number' ? Number(t.value) : t.value; touch(); }
 });

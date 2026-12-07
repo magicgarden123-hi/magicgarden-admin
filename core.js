@@ -4,6 +4,16 @@
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const rint = x => { const f = Math.floor(x), d = x - f; return d > .5 || (d === .5 && f % 2) ? f + 1 : f; };   // Unity RoundToInt와 같게
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// v0.18.54 금주의 일꾼 옷 등급 기본값 (서버 social.js CLOTH_TIER와 같게 · 여기 없는 옷 = 1)
+const WW_TIER = {
+  casual: 1, work: 1, raincoat: 1, straw: 1, rain_boots: 1,
+  sweater: 2, suit: 2, dress: 2, baker: 2, gardener: 2, postman: 2, explorer: 2,
+  hoodie: 2, overalls: 2, cafe_apron: 2, flower_dress: 2, angler: 2,
+  hanbok: 3, parka: 3, festival: 3, heart: 3, white_cloak: 3,
+  caravan_trader: 3, guild_suit: 3, pungmul: 3, silk_cloak: 3, tal: 3, yukata: 3, star_robe: 4,
+  gem_idol: 4, gem_mafia: 4, gem_pirate: 4, gem_royal: 4, gem_sakura: 4, gem_wizard: 4,
+  xmas_rudolph: 4, xmas_santa: 4, legend_star: 4, legend_work: 4,
+};
 
 function baseOf(cat) {
   if (cat._base) return cat._base;
@@ -108,6 +118,20 @@ function compile(cat, st, version) {
   }
   const att = { gems: att0(A[0]), week: att0(A[1]), events: attEv };
   if ([att, ...attEv].some(x => x.gems > 100 || x.week > 300)) errs.push('출석 보석은 하루 100개 · 7일째 300개까지예요');
+  // v0.18.54 금주의 일꾼 기준 (서버 social.js가 읽음) — 옷 등급표는 앱의 옷 전부, 정하지 않은 옷 = WW_TIER 기본 또는 1
+  const W = st.ww || {}, wl = Number(W.look ?? 50), wc = Number(W.cap ?? 10000), wo = Number(W.outer ?? 20), tiers = {};
+  if (!(wl >= 0 && wl <= 100)) errs.push('금주의 일꾼: 옷 점수 비율은 0~100이에요');
+  if (!(wc >= 100 && wc <= 1e6)) errs.push('금주의 일꾼: 일 만점 횟수는 100~1,000,000이에요');
+  if (!(wo >= 0 && wo <= 100)) errs.push('금주의 일꾼: 겉옷 무게는 0~100이에요');
+  for (const i in (B.cloth || {})) {
+    const v = W.tiers && has(W.tiers, i) ? Number(W.tiers[i]) : has(WW_TIER, i) ? WW_TIER[i] : 1;
+    if (!(v >= 0 && v <= 4) || v !== Math.floor(v)) errs.push(`금주의 일꾼: ${B.cloth[i].displayName || i} 등급은 0~4예요`);
+    tiers[i] = v;
+  }
+  const ww = { look: wl, work: 100 - wl, cap: Math.floor(wc), outer: wo, tiers };
+  if (wl !== 50 || wc !== 10000 || wo !== 20) notes.push(`금주의 일꾼: 옷 ${wl} : 일 ${100 - wl} · 일 만점 ${Math.floor(wc).toLocaleString()}번 · 겉옷 무게 ${wo}%`);
+  const tierNotes = Object.keys(W.tiers || {}).filter(i => has(B.cloth || {}, i) && W.tiers[i] !== (has(WW_TIER, i) ? WW_TIER[i] : 1));
+  if (tierNotes.length) notes.push('금주의 일꾼 옷 등급: ' + tierNotes.map(i => `${B.cloth[i].displayName || i} ${W.tiers[i]}`).join(', '));
   const off = (s.off || []).filter(f => has(cat.features, f));
   for (const [k, u, n] of [['minAndroid', 'urlAndroid', '안드로이드'], ['minIos', 'urlIos', '아이폰']]) {
     if (s[u] && !/^https:\/\/(play\.google\.com|apps\.apple\.com)\//.test(s[u])) errs.push(n + ' 스토어 주소가 이상해요');
@@ -130,7 +154,7 @@ function compile(cat, st, version) {
     return { id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: '', until: b * 1000, at: a * 1000 };
   });
   const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events };
-  return { sheet, att, notices, errs, warns, notes };
+  return { sheet, att, notices, ww, errs, warns, notes };
 }
-root.LiveCore = { compile };
+root.LiveCore = { compile, WW_TIER };
 })(typeof module === 'object' && module.exports ? module.exports : window);
