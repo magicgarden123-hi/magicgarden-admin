@@ -88,8 +88,10 @@ function compile(cat, st, version) {
         const tok = x => (x.match(/\{\w*\}/g) || []).sort().join();
         if (tok(v) !== tok(cur)) { errs.push(l + ': { } 로 된 자리는 그대로 두어야 해요'); continue; }
       } else {
-        if (typeof v !== 'number' || !(v >= 0) || v > 2e9) { errs.push(l + ': 0 이상 숫자여야 해요'); continue; }
-        if (t === 'config' ? cat.core.types[f] !== 'float' : !['growSeconds', 'buildSeconds', 'seconds'].includes(f)) v = rint(v);
+        const tf = t + '.' + f, signed = (cat.core.signed || []).includes(tf);   // v0.18.64 감정 값 등은 음수도
+        if (typeof v !== 'number' || !(signed ? v >= -100 : v >= 0) || v > 2e9) { errs.push(l + (signed ? ': 숫자여야 해요' : ': 0 이상 숫자여야 해요')); continue; }
+        if (t === 'config' ? cat.core.types[f] !== 'float' : !['growSeconds', 'buildSeconds', 'seconds'].includes(f) && !(cat.core.floats || []).includes(tf)) v = rint(v);
+        if (t === 'weekly' && f === 'amount' && v < 1) { errs.push(l + ': 1 이상이어야 해요'); continue; }
         if (cur > 0 && (v > cur * 10 || v < cur / 10)) warns.push(`${l}: ${cur} → ${v} (10배 넘게 바뀌어요)`);
       }
       if (same(v, cur)) continue;

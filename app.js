@@ -30,8 +30,8 @@ async function onGoogle(res) {
     const a = await post('https://player-auth.services.api.unity.com/v1/authentication/external-token/google.com', { idProvider: 'google.com', token: res.credential, signInOnly: true }, { ProjectId: PROJECT });
     token = a.idToken;
     if (!cat) {
-      const [d, i] = await Promise.all([call('admin_data', {}), call('admin_icons', {})]);
-      const zip = new Blob([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const [d, d2, i] = await Promise.all([call('admin_data', {}), call('admin_data2', {}), call('admin_icons', {})]);   // v0.18.64 값 목록 두 조각
+      const zip = new Blob([Uint8Array.from(atob(d.data + d2.data), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
       cat = await new Response(zip).json(); document.documentElement.style.setProperty('--icons', `url(data:image/webp;base64,${i.data})`);
     }
     await refresh(true);
@@ -114,7 +114,7 @@ async function send(action, btn) {
 
 // ---- 화면
 const key = (r, f) => `${r.t}.${r.i}.${f}`;
-const isLong = f => f === 'description' || f.endsWith('Dialog');
+const isLong = f => f === 'description' || f.endsWith('Dialog') || ['start', 'onText', 'offText'].includes(f);   // v0.18.64 특별 퀘스트·감정 말
 function field(r, f) {
   const b = r.f[f], k = key(r, f), c = k in st.values, v = c ? st.values[k] : b, arr = Array.isArray(b), txt = typeof b === 'string', long = txt && isLong(f), s = x => esc(arr ? x.join(', ') : x);
   return `<label data-cell class="${c ? 'ch ' : ''}${long || arr ? 'w' : ''}">${esc(cat.tables[r.t].f[f] || '값')}${long ? `<textarea data-k="${esc(k)}" maxlength="600">${esc(v)}</textarea>` : `<input data-k="${esc(k)}" ${txt || arr ? '' : 'inputmode="decimal"'} value="${s(v)}">`}${c ? `<small>원래 ${s(b)}</small>` : ''}</label>`;
@@ -133,7 +133,7 @@ function group(t, rs) {
     return head + `<div class="tw"><table class="vt cf"><thead><tr><th class="sn">항목</th><th>값</th></tr></thead><tbody>${rs.map(r => { const f = Object.keys(r.f)[0]; return `<tr><th class="sn"><b>${esc(r.n)}</b><small>${esc(f)}${r.c ? ' · 자주 쓰는 것' : ''}</small></th>${cell(r, f)}</tr>`; }).join('')}</tbody></table></div>`;
   if (vmode === 'text' && hasLong(t))   // 긴 글(설명·대사)은 카드로
     return head + rs.map(r => `<div class="row"><div class="nm ${r.g === undefined ? 'x' : ''}">${icon(r)}<div><b>${esc(r.n)}</b><small>${esc(r.i)}</small></div></div><div class="fs">${Object.keys(r.f).filter(f => typeof r.f[f] === 'string').map(f => field(r, f)).join('')}</div></div>`).join('');
-  const fs = Object.keys(cat.tables[t].f).filter(f => !isLong(f) && !(t === 'quest' && f === 'title'));
+  const fs = Object.keys(cat.tables[t].f).filter(f => !isLong(f) && !((t === 'quest' || t === 'weekly') && f === 'title'));
   return head + `<div class="tw"><table class="vt"><thead><tr><th class="sn">이름</th>${fs.map(f => `<th>${esc(cat.tables[t].f[f])}</th>`).join('')}</tr></thead><tbody>${rs.map(r => `<tr><th class="sn"><div class="nm ${r.g === undefined ? 'x' : ''}">${icon(r)}<div><b>${esc(r.n)}</b><small>${esc(r.i)}</small></div></div></th>${fs.map(f => cell(r, f)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function list() {
@@ -256,7 +256,7 @@ document.addEventListener('change', e => {
   const r = cat.rows.find(r => Object.keys(r.f).some(f => key(r, f) === k)), f = k.slice(k.lastIndexOf('.') + 1), b = r.f[f]; let v = t.value;
   if (!v.trim()) v = b;
   else if (Array.isArray(b)) { v = v.split(',').map(x => x.trim() === '' ? NaN : Number(x)); if (v.length !== b.length || v.some(x => !(x >= 0))) { note = `숫자 ${b.length}개를 쉼표로 적어 주세요`; dock(); return; } }
-  else if (typeof b === 'number') { v = Number(v.replace(/,/g, '')); if (!(v >= 0)) { note = '0 이상 숫자를 적어 주세요'; dock(); return; } }
+  else if (typeof b === 'number') { const sg = (cat.core.signed || []).includes(r.t + '.' + f); v = Number(v.replace(/,/g, '')); if (!(sg ? v >= -100 : v >= 0)) { note = sg ? '숫자를 적어 주세요' : '0 이상 숫자를 적어 주세요'; dock(); return; } }   // v0.18.64 음수 칸
   if (J(v) === J(b)) delete st.values[k]; else st.values[k] = v;
   const h = t.closest('[data-cell]'), td = h.tagName === 'TD', box = document.createElement(td ? 'tr' : 'div'); box.innerHTML = td ? cell(r, f) : field(r, f); h.replaceWith(box.firstElementChild); touch();
 });
