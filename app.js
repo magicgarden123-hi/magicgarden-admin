@@ -30,7 +30,7 @@ async function onGoogle(res) {
     const a = await post('https://player-auth.services.api.unity.com/v1/authentication/external-token/google.com', { idProvider: 'google.com', token: res.credential, signInOnly: true }, { ProjectId: PROJECT });
     token = a.idToken;
     if (!cat) {
-      const [d, d2, i] = await Promise.all([call('admin_data', {}), call('admin_data2', {}), call('admin_icons', {})]);   // v0.18.64 값 목록 두 조각
+      const d = await call('admin_data', {}), d2 = await call('admin_data2', {}), i = await call('admin_icons', {});   // v0.18.64 값 목록 두 조각 (한 번에 셋을 부르면 'Failed to fetch' → 차례로)
       const zip = new Blob([Uint8Array.from(atob(d.data + d2.data), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
       cat = await new Response(zip).json(); document.documentElement.style.setProperty('--icons', `url(data:image/webp;base64,${i.data})`);
     }
