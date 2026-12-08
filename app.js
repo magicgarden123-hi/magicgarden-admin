@@ -13,9 +13,11 @@ let token = '', cat = null, srv = {}, pub = EMPTY(), st = EMPTY(), reports = [],
 const shots = new Map();
 
 // ---- 서버
-async function post(url, body, headers) {
+async function post(url, body, headers, again) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: J(body) });
-  if (r.status === 401) { token = ''; login(); throw new Error('다시 로그인해 주세요'); }
+  // v0.18.64 로그인 유지: 열쇠(1시간)가 끝나면 저장해 둔 세션으로 새 열쇠를 받아 한 번 더
+  if (r.status === 401 && !again && headers && headers.Authorization && await renew()) return post(url, body, { ...headers, Authorization: 'Bearer ' + token }, true);
+  if (r.status === 401) { token = ''; forget(); login(); throw new Error('다시 로그인해 주세요'); }
   if (!r.ok) throw new Error('서버가 응답하지 않아요 (' + r.status + ')');
   return r.json();
 }
@@ -24,18 +26,40 @@ async function call(name, params) {
   if (!r || !r.ok) throw new Error((r && r.error ? r.error : '서버 오류') + (r && r.id ? ` (내 ID: ${r.id})` : ''));
   return r;
 }
+// v0.18.64 로그인 유지 (사용자 12/8): 게임 서버 세션을 이 브라우저에 저장 → 다음엔 구글 로그인 없이 바로 (운영자 계정 확인은 서버가 그대로)
+const SESS = 'mg_admin_session';
+const keep = a => { token = a.idToken; try { if (a.sessionToken) localStorage.setItem(SESS, a.sessionToken); } catch (e) {} };
+const forget = () => { try { localStorage.removeItem(SESS); } catch (e) {} };
+async function renew() {
+  let s = ''; try { s = localStorage.getItem(SESS) || ''; } catch (e) {}
+  if (!s) return false;
+  try {
+    const r = await fetch('https://player-auth.services.api.unity.com/v1/authentication/session-token', { method: 'POST', headers: { 'Content-Type': 'application/json', ProjectId: PROJECT }, body: J({ sessionToken: s }) });
+    if (!r.ok) { forget(); return false; }
+    keep(await r.json()); return !!token;
+  } catch (e) { return false; }
+}
+async function start() {
+  $('#login').hidden = true; $('#main').textContent = '불러오는 중…';
+  if (await renew()) { try { await load(); return; } catch (e) { fail(e); } }
+  login();
+}
 async function onGoogle(res) {
   $('#login').hidden = true; if (!cat) $('#main').textContent = '불러오는 중…';
   try {
-    const a = await post('https://player-auth.services.api.unity.com/v1/authentication/external-token/google.com', { idProvider: 'google.com', token: res.credential, signInOnly: true }, { ProjectId: PROJECT });
-    token = a.idToken;
+    keep(await post('https://player-auth.services.api.unity.com/v1/authentication/external-token/google.com', { idProvider: 'google.com', token: res.credential, signInOnly: true }, { ProjectId: PROJECT }));
+    await load();
+  } catch (e) { login(); fail(e); }
+}
+async function load() {
+  {
     if (!cat) {
       const d = await call('admin_data', {}), d2 = await call('admin_data2', {}), i = await call('admin_icons', {});   // v0.18.64 값 목록 두 조각 (한 번에 셋을 부르면 'Failed to fetch' → 차례로)
       const zip = new Blob([Uint8Array.from(atob(d.data + d2.data), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
       cat = await new Response(zip).json(); document.documentElement.style.setProperty('--icons', `url(data:image/webp;base64,${i.data})`);
     }
     await refresh(true);
-  } catch (e) { login(); fail(e); }
+  }
 }
 function login() {
   $('#login').hidden = false; $('#refresh').hidden = $('#dock').hidden = true; if (!cat) $('#main').textContent = '';
@@ -285,5 +309,5 @@ document.addEventListener('click', async e => {
   else if (d.gift) { const id = Date.now().toString(36); st.notices.push({ id, title: '선물이 도착했어요', text: '', from: day(0), until: day(7), gold: 0, gems: 0, item: '', count: 0, to: d.gift }); tab = 'notices'; touch(); render(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pq') findPlayer(); });
-login();
+start();   // v0.18.64 저장된 세션이 있으면 로그인 없이
 }
