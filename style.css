@@ -43,3 +43,4 @@ table.vt{border-collapse:separate;border-spacing:0;width:max-content;min-width:1
 @media(max-width:600px){nav button{padding:0 12px}.vt .sn{min-width:110px;max-width:130px}.vt td input{width:80px}}
 header>p{margin-left:auto;margin-right:auto}h2 small,h3 small,.gh small{display:inline}
 .vt.att tbody th{padding-top:11px}
+.nm.x{display:block}.vt .sn .nm{min-width:140px}
