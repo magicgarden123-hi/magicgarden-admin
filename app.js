@@ -84,8 +84,8 @@ function dock() {
   if (cat) $('#stat').textContent = (srv.pub ? `게임에 적용: ${when(srv.pub.at)}` : '아직 게임에 적용한 것이 없어요') + (srv.pre ? ` · 나에게만 먼저: ${when(srv.pre.at)}` : '');
 }
 function touch() { note = ''; arm = ''; try { localStorage.setItem('draft', J({ v: srv.pub?.version || 0, st })); } catch (e) {} dock(); }
-// v0.18.56 적용 전 확인창: 지금 적용된 것과 달라지는 것만 + 비밀번호
-const pwBox = () => `<label class="w">비밀번호<input id="pw" type="password" inputmode="numeric" autocomplete="off" maxlength="20"></label>`;
+// v0.18.56 적용 전 확인창: 지금 적용된 것과 달라지는 것만 (비밀번호는 12/8 없앰)
+const pwBox = () => '';   // 12/8 비밀번호 없앰 (사용자)
 function review() {
   const r = LiveCore.compile(cat, st, 1), ul = (h, a, c) => a.length ? `<h2 class="${c}">${h}</h2><ul>${a.slice(0, 60).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   let was = []; try { was = LiveCore.compile(cat, pub, 1).notes; } catch (e) {}
@@ -102,12 +102,10 @@ function rollbackAsk() {
   $('#pw')?.focus();
 }
 async function send(action, btn) {
-  const pw = ($('#pw')?.value || '').trim();
-  if (!pw) { $('#dmsg').textContent = '비밀번호를 적어 주세요'; $('#pw')?.focus(); return; }
   if (busy) return; busy = true; $('#dlg').querySelectorAll('button').forEach(b => b.disabled = true); if (btn) btn.textContent = '적용하는 중';
   try {
     const r = LiveCore.compile(cat, st, 1), body = { sheet: r.sheet, att: r.att, notices: r.notices, ww: r.ww, state: st };
-    take(await call('admin', action === 'rollback' ? { action, pw } : { action, json: J(body), n: srv.pub?.version || 0, pw }));
+    take(await call('admin', action === 'rollback' ? { action } : { action, json: J(body), n: srv.pub?.version || 0 }));
     if (action !== 'preview') { st = copy(pub); try { localStorage.removeItem('draft'); } catch (e) {} }
     note = ''; $('#dlg').close(); render();
   } catch (e) { if ($('#dlg').open) { $('#dlg').querySelectorAll('button').forEach(b => b.disabled = false); if (btn) btn.textContent = '다시 적용'; $('#dmsg').textContent = e.message; } else fail(e); }
