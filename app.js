@@ -3,7 +3,7 @@
 {
 const PROJECT = '5e6559f8-d9f7-4ee6-b224-cc85417a8947', CLIENT = '30706634807-vhpra22b6mjudmhg8uvs8fvtfplfhtsv.apps.googleusercontent.com';
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt() + ';'), J = JSON.stringify;
-const TABS = { dash: '대시보드', reports: '제보', players: '플레이어', villages: '마을', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고' };
+const TABS = { dash: '대시보드', reports: '제보', players: '플레이어', villages: '마을', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고', village_desc: '소개 글 신고' };
 const ICON = { dash: '📊', reports: '📮', players: '👤', villages: '🏘', values: '🔧', events: '🎉', notices: '📢', settings: '🛠' }, PHONE = ['dash', 'reports', 'values', 'notices'];   // 12/9 폰 아래 탭 4개 + 더보기
 let found = null, findMsg = '', loadedAt = 0, tests = null, testBusy = false, togs = [];
 let vill = null, villBusy = false, villErr = '', villAt = 0, vf = 'all', vs = 'val';   // 1.0.1 [마을] 탭 (social.js admin_villages)   // v0.18.55 [플레이어] 찾은 사람 · 12/9 화면 새로 받은 시각
@@ -272,7 +272,7 @@ const views = {
   reports() {
     const base = reports.filter(r => auto || !String(r.text).startsWith('[자동]')), n = base.filter(r => !done.has(r.id)).length, rows = base.filter(r => rf === 'all' || (rf === 'done') === done.has(r.id)).slice(0, 100);
     return `<div class="bar two"><select id="rf" aria-label="보기"><option value="open" ${rf === 'open' ? 'selected' : ''}>안 본 것 ${n}개</option><option value="done" ${rf === 'done' ? 'selected' : ''}>처리한 것</option><option value="all" ${rf === 'all' ? 'selected' : ''}>모두</option></select><label class="ck"><input type="checkbox" id="auto" ${auto ? 'checked' : ''}>자동 보고도</label></div>` +
-      (rows.map(r => `<article class="rep ${r.hasShot ? '' : 'no'} ${done.has(r.id) ? 'ok' : ''}">${r.hasShot ? `<button class="shot" data-shot="${esc(r.id)}" aria-label="사진 크게 보기">사진 받는 중</button>` : ''}<div><b>${esc(KIND[r.kind] || r.kind)} · ${esc(r.village || '이름 없는 마을')}</b><small>${esc(when(r.at))}${r.version ? ' · ' + esc(r.version) : ''}${r.device ? ' · ' + esc(r.device) : ''}${r.level ? ' · Lv ' + esc(r.level) : ''}</small><p>${esc(r.text)}</p>${r.target && (r.kind === 'village_name' || r.kind === 'worker_name') ? `<button data-rename="${esc(r.id)}">${r.kind === 'village_name' ? '마을 이름 바꾸기' : '일꾼 이름 바꾸기'}</button> ` : ''}<button data-done="${esc(r.id)}">${done.has(r.id) ? '안 본 것으로' : '처리함'}</button></div></article>`).join('') || '<p>여기에 해당하는 제보가 없어요.</p>');
+      (rows.map(r => `<article class="rep ${r.hasShot ? '' : 'no'} ${done.has(r.id) ? 'ok' : ''}">${r.hasShot ? `<button class="shot" data-shot="${esc(r.id)}" aria-label="사진 크게 보기">사진 받는 중</button>` : ''}<div><b>${esc(KIND[r.kind] || r.kind)} · ${esc(r.village || '이름 없는 마을')}</b><small>${esc(when(r.at))}${r.version ? ' · ' + esc(r.version) : ''}${r.device ? ' · ' + esc(r.device) : ''}${r.level ? ' · Lv ' + esc(r.level) : ''}</small><p>${esc(r.text)}</p>${r.target && r.kind === 'village_desc' ? `<button data-descdel="${esc(r.id)}">소개 글 지우기</button>` : ''}${r.target && (r.kind === 'village_name' || r.kind === 'worker_name') ? `<button data-rename="${esc(r.id)}">${r.kind === 'village_name' ? '마을 이름 바꾸기' : '일꾼 이름 바꾸기'}</button> ` : ''}<button data-done="${esc(r.id)}">${done.has(r.id) ? '안 본 것으로' : '처리함'}</button></div></article>`).join('') || '<p>여기에 해당하는 제보가 없어요.</p>');
   },
   values: () => `<div class="bar"><input id="q" type="search" placeholder="밀, 은행, 출석… 이름으로 찾기" aria-label="찾기" value="${esc(q)}"><select id="table" aria-label="종류">${Object.entries(cat.tables).map(([k, t]) => `<option value="${k}" ${k === table ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select><label class="ck"><input type="checkbox" id="only" ${only ? 'checked' : ''}>바꾼 것만</label></div>${hasLong(table) ? `<div class="seg" role="group" aria-label="보기"><button data-vm="num" aria-pressed="${vmode === 'num'}">숫자</button><button data-vm="text" aria-pressed="${vmode === 'text'}">이름·설명·대사</button></div>` : ''}<p class="hint">칸을 고치면 주황색이 되고 아래에 원래 값이 나와요. 칸을 비우면 원래 값으로 돌아가요. 가공품 값은 작물 값을 자동으로 따라가요.</p><div id="list"></div>`,
   events: () => `<p class="hint">시간은 한국 시간이에요. 이벤트가 끝나면 값이 저절로 돌아와요.</p><datalist id="items">${cat.rows.filter(r => ['item', 'crop', 'gift'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist><datalist id="gifts">${cat.rows.filter(r => ['item', 'crop', 'gift', 'facility'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}<option value="boost_ticket">힘내기 30분 이용권</option></datalist>${attBase()}<h2>이벤트 ${st.events.length ? `<small>${st.events.length}개</small>` : ''}</h2>${st.events.map((e, i) => `<section class="card"><div class="ch2"><h3>${esc(e.title || '이름 없는 이벤트')}</h3><small>${esc(span(e))}</small></div><fieldset><legend>기본</legend>${inp('events', i, 'title', '이름 (로비에 보여요)', 'text', 'maxlength="30"')}${inp('events', i, 'from', '시작', 'datetime-local')}${inp('events', i, 'until', '끝', 'datetime-local')}</fieldset><fieldset><legend>효과</legend>${inp('events', i, 'cropMult', '작물 파는 값 배율 (1 = 그대로)', 'number', 'min="0.1" max="5" step="0.1"')}</fieldset><fieldset><legend>출석 보상 (0 = 7일 표 그대로)</legend>${inp('events', i, 'attGems', '평소 보석', 'number', 'min="0"')}${inp('events', i, 'attWeek', '7일째 보석', 'number', 'min="0"')}${inp('events', i, 'attItem', '선물 아이템 (이름으로 찾기)', 'text', 'list="items"')}${inp('events', i, 'attCount', '선물 개수', 'number', 'min="0" max="99"')}</fieldset>${togBox(e, i)}<button data-del="events" data-i="${i}">이벤트 지우기</button></section>`).join('')}<button id="add" class="go">+ 이벤트 만들기</button>`,
@@ -347,6 +347,14 @@ async function findPlayer() {
   catch (e) { findMsg = e.message; }
   render(); if ($('#pq')) $('#pq').value = v;
 }
+// 1.0.2 소개 글 신고 → 지우기 (3번 지워지면 그 사람은 소개 글을 못 씀)
+async function descDelAsk(id) {
+  const r = reports.find(x => x.id === id), target = r ? r.target : id;
+  if (!confirm('이 마을의 소개 글을 지울까요? (3번 지워지면 더 못 써요)')) return;
+  try { const x = await call('admin', { action: 'desc_del', json: J({ id: target }) }); note = `지웠어요 (이 사람 ${x.n}번째)`; if (r) { done.add(r.id); call('admin', { action: 'done', json: J([...done]) }).catch(() => {}); } }
+  catch (e) { note = e.message; }
+  render();
+}
 async function renameAsk(id, worker) {
   const r = reports.find(x => x.id === id), target = r ? r.target : id;
   const name = prompt(worker ? `일꾼 '${r && r.wname || ''}'의 새 이름` : '새 마을 이름 (끝에 "마을"까지)', worker ? '이름 없음' : '이름 없는 마을');
@@ -420,6 +428,7 @@ document.addEventListener('click', async e => {
   else if (d.vf) { vf = d.vf; render(); }
   else if (d.vs) { vs = d.vs; render(); }
   else if (d.pfind) { tab = 'players'; render(); $('#pq').value = d.pfind; findPlayer(); }
+  else if (d.descdel) { descDelAsk(d.descdel); }
   else if (d.rename) { const r = reports.find(x => x.id === d.rename); renameAsk(d.rename, r && r.kind === 'worker_name'); }
   else if (d.renameP) renameAsk(d.renameP, false);
   else if (d.gift) { const id = Date.now().toString(36); st.notices.push({ id, title: '선물이 도착했어요', text: '', from: day(0), until: day(7), gold: 0, gems: 0, item: '', count: 0, to: d.gift }); tab = 'notices'; touch(); render(); }
