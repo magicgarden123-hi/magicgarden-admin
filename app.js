@@ -218,9 +218,9 @@ function testCard() {
   if (!t) return `<div class="card tests"><h3>비공개 테스트</h3><p class="hint">현황을 받지 못했어요.</p><button id="tfresh">다시 받기</button></div>`;
   const g = (t.google || []).map(x => x.releases.map(r => row(`${TRACK[x.track] || x.track} <small>구글</small>`, `${r.name}${r.codes.length ? ' (' + r.codes.join(',') + ')' : ''} · ${GST[r.status] || r.status}`, r.status === 'halted')).join('')).join('');
   const a = t.apple, b = a && a.builds && a.builds[0], st = a && a.store && a.store[0], as = st && (AST[st.state] || [st.state, 0]);
-  return `<div class="card tests"><h3>비공개 테스트 <small>스토어에서 직접</small></h3>
+  return `<div class="card tests"><h3>비공개 테스트 <small>${t.apple ? '스토어에서 직접' : '구글 플레이에서 직접'}</small></h3>
     ${g || row('구글 플레이', t.googleError ? '못 읽음' : '출시 없음', !!t.googleError)}
-    ${a ? (b ? row('TestFlight <small>애플</small>', `${b.ver} (${b.build}) · ${BST[b.external] || BST[b.internal] || b.processing}`, b.external === 'BETA_REJECTED') : '') + (a.testers != null ? row('TestFlight 테스터', a.testers + '명') : '') + (st ? row('앱스토어 ' + esc(st.ver), as[0], as[1]) : '') : row('애플', t.appleError === '열쇠 없음' ? '열쇠 준비 중' : '못 읽음', t.appleError !== '열쇠 없음')}
+    ${a ? (b ? row('TestFlight <small>애플</small>', `${b.ver} (${b.build}) · ${BST[b.external] || BST[b.internal] || b.processing}`, b.external === 'BETA_REJECTED') : '') + (a.testers != null ? row('TestFlight 테스터', a.testers + '명') : '') + (st ? row('앱스토어 ' + esc(st.ver), as[0], as[1]) : '') : t.appleError && t.appleError !== '열쇠 없음' ? row('애플', '못 읽음', true) : ''}
     <div class="when">${t.at ? got(t.at) : ''} · <button id="tfresh" class="lk" ${testBusy ? 'disabled' : ''}>${testBusy ? '받는 중…' : '지금 다시 받기'}</button></div></div>`;
 }
 function dash() {
