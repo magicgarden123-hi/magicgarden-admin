@@ -61,7 +61,7 @@ main{padding:8px max(3vw,16px) 16px}#login{padding:16px max(3vw,16px)}
 .tabs,#sheet{display:none}
 /* 대시보드 */
 .grid{display:grid;gap:14px;margin-top:14px}.grid>.card{margin:0}
-.kpis{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.g2{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.g2b{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));margin-top:0}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.g2{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr))}.g2b{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));margin-top:0}
 .grid .card h3{font:600 15px/1.4 "IBM Plex Sans KR",sans-serif;margin:0 0 8px}.grid .card h3 small{display:inline;font-size:13px;font-weight:400}
 .kpi small{font-size:13px}.kpi .v{font:600 28px/1.2 "IBM Plex Sans KR",sans-serif;margin:4px 0;font-variant-numeric:tabular-nums}.kpi .d{font-size:13px;color:var(--mut)}.kpi .d.up{color:var(--bar)}.kpi .d.dn{color:var(--bad)}
 .when{font-size:12px;color:var(--mut);margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
@@ -89,3 +89,5 @@ main{padding:8px max(3vw,16px) 16px}#login{padding:16px max(3vw,16px)}
  #sheet:not([hidden]){display:flex;flex-direction:column;position:fixed;right:8px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:6;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 6px 24px #0004;min-width:170px}
  #sheet button{border:0;background:none;text-align:left}#sheet button[aria-selected=true]{background:var(--soft);font-weight:600}
 }
+.tests .tr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}.tests h3+.tr{border-top:0}.tests .tr small{display:inline;font-size:12px}
+.lk{background:none;border:0;padding:0;min-height:0;color:var(--go);text-decoration:underline;font-size:12px}

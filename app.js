@@ -5,7 +5,7 @@ const PROJECT = '5e6559f8-d9f7-4ee6-b224-cc85417a8947', CLIENT = '30706634807-vh
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt() + ';'), J = JSON.stringify;
 const TABS = { dash: '대시보드', reports: '제보', players: '플레이어', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고' };
 const ICON = { dash: '📊', reports: '📮', players: '👤', values: '🔧', events: '🎉', notices: '📢', settings: '🛠' }, PHONE = ['dash', 'reports', 'values', 'notices'];   // 12/9 폰 아래 탭 4개 + 더보기
-let found = null, findMsg = '', loadedAt = 0;   // v0.18.55 [플레이어] 찾은 사람 · 12/9 화면 새로 받은 시각
+let found = null, findMsg = '', loadedAt = 0, tests = null, testBusy = false;   // v0.18.55 [플레이어] 찾은 사람 · 12/9 화면 새로 받은 시각
 const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] }, ww: { look: 50, cap: 10000, outer: 20, tiers: {} }, att: {} });
 const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } }, att: { ...e.att, ...(o.att || {}) } }; };
 const copy = o => JSON.parse(J(o)), when = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -74,8 +74,8 @@ async function refresh(first) {
   const b = $('#refresh'); b.hidden = false; b.disabled = true; b.textContent = '받는 중'; note = '';
   try {
     const clean = J(st) === J(pub), old = srv.pub?.version;
-    const [a, rep, sta] = await Promise.all([call('admin', { action: 'load' }), getReports(), call('stats', { action: 'view' }).catch(() => null)]);
-    take(a); reports = rep; stats = sta; loadedAt = Date.now();
+    const [a, rep, sta, ts] = await Promise.all([call('admin', { action: 'load' }), getReports(), call('stats', { action: 'view' }).catch(() => null), call('teststatus', {}).catch(() => null)]);
+    take(a); reports = rep; stats = sta; tests = ts || tests; loadedAt = Date.now();
     if (first) { let d = null; try { d = JSON.parse(localStorage.getItem('draft') || 'null'); } catch (e) {} st = d && d.v === (srv.pub?.version || 0) ? fill(d.st) : copy(pub); }
     else if (clean) st = copy(pub);
     else if (old !== srv.pub?.version) note = '다른 기기에서 적용한 내용이 있어요. 바꾼 것을 버리고 다시 해 주세요';
@@ -209,6 +209,20 @@ function pt(e) {   // 선 그래프: 올리거나 누른 날로 세로선·점·
   g.querySelector('.db').setAttribute('cx', X); g.querySelector('.db').setAttribute('cy', r.dataset.yn);
   g.closest('.card').querySelector('.ltip').innerHTML = `${esc(d)} · 접속 <b>${esc(a)}명</b> · 새 가입 <b>${esc(n)}명</b>`;
 }
+// 12/9 비공개 테스트 현황 (서버 teststatus가 구글·애플에 직접 물어봄, 10분마다)
+const TRACK = { alpha: '비공개 테스트', internal: '내부 테스트', beta: '공개 테스트', production: '정식 출시' }, GST = { completed: '배포 완료', inProgress: '단계적 배포 중', draft: '초안', halted: '중지됨' };
+const BST = { READY_FOR_BETA_TESTING: '테스트 가능', IN_BETA_TESTING: '테스트 중', WAITING_FOR_BETA_REVIEW: '심사 대기', IN_BETA_REVIEW: '심사 중', BETA_REJECTED: '거절됨', BETA_APPROVED: '승인됨', PROCESSING: '처리 중', MISSING_EXPORT_COMPLIANCE: '수출 규정 답 필요', EXPIRED: '만료', READY_FOR_BETA_SUBMISSION: '제출 전', PROCESSING_EXCEPTION: '처리 실패' };
+const AST = { WAITING_FOR_REVIEW: ['심사 대기', 0], IN_REVIEW: ['심사 중', 0], PENDING_DEVELOPER_RELEASE: ['승인 · 출시 대기', 1], READY_FOR_SALE: ['출시됨', 0], READY_FOR_DISTRIBUTION: ['출시됨', 0], REJECTED: ['거절됨', 1], METADATA_REJECTED: ['정보 거절됨', 1], DEVELOPER_REJECTED: ['제출 취소함', 0], PREPARE_FOR_SUBMISSION: ['제출 준비', 0], PROCESSING_FOR_DISTRIBUTION: ['출시 처리 중', 0] };
+function testCard() {
+  const t = tests, row = (l, v, w) => `<div class="tr"><span>${l}</span><span class="tag ${w ? 'w' : ''}">${esc(v)}</span></div>`;
+  if (!t) return `<div class="card tests"><h3>비공개 테스트</h3><p class="hint">현황을 받지 못했어요.</p><button id="tfresh">다시 받기</button></div>`;
+  const g = (t.google || []).map(x => x.releases.map(r => row(`${TRACK[x.track] || x.track} <small>구글</small>`, `${r.name}${r.codes.length ? ' (' + r.codes.join(',') + ')' : ''} · ${GST[r.status] || r.status}`, r.status === 'halted')).join('')).join('');
+  const a = t.apple, b = a && a.builds && a.builds[0], st = a && a.store && a.store[0], as = st && (AST[st.state] || [st.state, 0]);
+  return `<div class="card tests"><h3>비공개 테스트 <small>스토어에서 직접</small></h3>
+    ${g || row('구글 플레이', t.googleError ? '못 읽음' : '출시 없음', !!t.googleError)}
+    ${a ? (b ? row('TestFlight <small>애플</small>', `${b.ver} (${b.build}) · ${BST[b.external] || BST[b.internal] || b.processing}`, b.external === 'BETA_REJECTED') : '') + (a.testers != null ? row('TestFlight 테스터', a.testers + '명') : '') + (st ? row('앱스토어 ' + esc(st.ver), as[0], as[1]) : '') : row('애플', t.appleError === '열쇠 없음' ? '열쇠 준비 중' : '못 읽음', t.appleError !== '열쇠 없음')}
+    <div class="when">${t.at ? got(t.at) : ''} · <button id="tfresh" class="lk" ${testBusy ? 'disabled' : ''}>${testBusy ? '받는 중…' : '지금 다시 받기'}</button></div></div>`;
+}
 function dash() {
   const s = stats && stats.stats, at = (stats && stats.at) || {}, P = srv.pub ? pub : null;
   const openN = reports.filter(r => !done.has(r.id) && !isAuto(r)).length, autoN = reports.filter(r => !done.has(r.id) && isAuto(r)).length;
@@ -229,7 +243,7 @@ function dash() {
   const wk = Date.now() - 7 * 864e5, rk = {};
   for (const r of reports) if (new Date(r.at).getTime() >= wk) { const k = isAuto(r) ? '자동 보고' : KIND[r.kind] || r.kind; rk[k] = (rk[k] || 0) + 1; }
   const repCard = `<div class="card"><h3>제보 <small>최근 7일 종류별</small></h3>${Object.keys(rk).length ? hbar(Object.entries(rk).sort((a, b) => (a[0] === '자동 보고') - (b[0] === '자동 보고') || b[1] - a[1]).map(([k, v]) => [k, v, k === '자동 보고']), v => v + '개') : '<p class="hint">최근 7일 제보가 없어요.</p>'}<div class="when">${lastRep ? `가장 최근 제보 ${hm(lastRep)} (${ago(lastRep)})` : '제보 없음'}</div></div>`;
-  if (!stats || !s) return `<div class="grid g2"><div class="card"><h3>이용 현황</h3><p class="hint">${!stats ? '현황을 받지 못했어요. 새로고침해 주세요.' : '아직 기록이 없어요.'}</p></div>${alerts}</div><div class="grid g3">${repCard}</div>`;
+  if (!stats || !s) return `<div class="grid g2"><div class="card"><h3>이용 현황</h3><p class="hint">${!stats ? '현황을 받지 못했어요. 새로고침해 주세요.' : '아직 기록이 없어요.'}</p></div>${alerts}</div><div class="grid g3">${testCard()}${repCard}</div>`;
   const dayAt = n => new Date(Date.parse(stats.today) - n * 864e5).toISOString().slice(0, 10), get = d => ({ d, n: 0, a: 0, r1: 0, r7: 0, ...s.days[d] });
   const first = Object.keys(s.days).sort()[0], days = []; for (let i = 29; i >= 0; i--) if (dayAt(i) >= first) days.push(get(dayAt(i)));
   const t = get(dayAt(0)), y = get(dayAt(1)), sa = at.stats;
@@ -249,7 +263,7 @@ function dash() {
   const hg = [['시작 전', 0, 0], ['1~2', 1, 2], ['3~5', 3, 5], ['6~9', 6, 9], ['10+', 10, 999]].map(([l, lo, hi]) => [l, Object.entries(s.hall || {}).reduce((a, [k, v]) => a + (+k >= lo && +k <= hi ? v : 0), 0)]);
   const hallCard = `<div class="card"><h3>마을 단계 <small>회관 단계 합</small></h3>${hbar(hg, v => v.toLocaleString('ko-KR') + '명')}<div class="when">${got(sa)}</div></div>`;
   const er = errView().replace('</section>', `<div class="when">${got(at.errors)}</div></section>`), fu = funnelView();
-  return `${kpis}<div class="grid g2">${chart}${alerts}</div><div class="grid g3">${verCard}${hallCard}${repCard}</div>
+  return `${kpis}<div class="grid g2">${chart}${alerts}</div><div class="grid g3">${testCard()}${verCard}${hallCard}${repCard}</div>
     <h3 class="gh">자세히</h3><div class="grid g2b">${er}${fu ? fu.replace('</section>', `<div class="when">${got(at.funnel)}</div></section>`) : ''}</div>`;
 }
 const views = {
@@ -360,6 +374,7 @@ document.addEventListener('click', async e => {
   $('#sheet').hidden = true;
   if (d.tab) { tab = d.tab; arm = ''; render(); scrollTo(0, 0); }
   else if (t.id === 'refresh') refresh();
+  else if (t.id === 'tfresh') { testBusy = true; render(); try { tests = await call('teststatus', { fresh: true }); } catch (err) { note = err.message; } testBusy = false; render(); }
   else if (t.id === 'more') { show += 60; list(); }
   else if (d.vm) { vmode = d.vm; render(); }
   else if (t.id === 'add') { const id = Date.now().toString(36); st[tab].push(tab === 'events' ? { id, title: '', from: day(0), until: day(3), cropMult: 1, attGems: 0, attWeek: 0, attItem: '', attCount: 0 } : { id, title: '', text: '', from: day(0), until: day(7), gold: 0, gems: 0, item: '', count: 0, to: '' }); touch(); render(); }
