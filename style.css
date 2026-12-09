@@ -94,4 +94,4 @@ main{padding:8px max(3vw,16px) 16px}#login{padding:16px max(3vw,16px)}
 /* 1.0.1 모두 함께 모으기 진행 막대 */
 .tog{grid-column:1/-1;margin:0 0 8px}.tog p{margin:4px 0}.tbar{height:14px;border-radius:7px;background:color-mix(in srgb,var(--mut) 25%,transparent);overflow:hidden}.tbar i{display:block;height:100%;background:var(--bar);border-radius:7px}
 .tag.ok{background:#dcefd6;color:#2f6b2a;font-weight:600}.vt .lk{font-size:12px;padding:0;min-height:0}
-.bar .seg{flex:none;margin:0 6px 0 0}.seg button{white-space:nowrap}
+.vbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.vbar .seg{margin:0}.vbar small{display:inline}.seg button{white-space:nowrap}
