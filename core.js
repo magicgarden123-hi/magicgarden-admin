@@ -195,7 +195,7 @@ function compile(cat, st, version) {
     if (b <= a) errs.push(nm + '끝나는 때가 시작보다 늦어야 해요');
     if (String(n.title).length > 30 || String(n.text).length > 300) errs.push(nm + '제목 30자 · 글 300자까지예요');
     if (g < 0 || g > 1e7 || m < 0 || m > 1000 || c < 0 || c > 9999) errs.push(nm + '선물은 골드 1,000만 · 보석 1,000 · 아이템 9,999개까지예요');
-    if (it && !['item', 'crop', 'facility'].some(t => has(B[t], it))) errs.push(nm + '없는 아이템이에요: ' + it);
+    if (it && !['item', 'crop', 'facility'].some(t => has(B[t], it)) && !cat.rows.some(r => r.t === 'gift' && r.i === it) && it !== 'boost_ticket') errs.push(nm + '없는 아이템이에요: ' + it);   // 1.0.2 사용권·펫 옷도
     if (it && c < 1) errs.push(nm + '아이템 개수를 적어 주세요');
     notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, c && `${it} ${c}개`].filter(Boolean).join(' · ') || '선물 없음'));
     return { id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000 };
