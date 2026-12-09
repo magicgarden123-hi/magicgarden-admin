@@ -3,13 +3,14 @@
 {
 const PROJECT = '5e6559f8-d9f7-4ee6-b224-cc85417a8947', CLIENT = '30706634807-vhpra22b6mjudmhg8uvs8fvtfplfhtsv.apps.googleusercontent.com';
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt() + ';'), J = JSON.stringify;
-const TABS = { stats: '현황', reports: '제보', players: '플레이어', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고' };
-let found = null, findMsg = '';   // v0.18.55 [플레이어] 찾은 사람
+const TABS = { dash: '대시보드', reports: '제보', players: '플레이어', values: '값·글', events: '이벤트', notices: '공지', settings: '점검' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고' };
+const ICON = { dash: '📊', reports: '📮', players: '👤', values: '🔧', events: '🎉', notices: '📢', settings: '🛠' }, PHONE = ['dash', 'reports', 'values', 'notices'];   // 12/9 폰 아래 탭 4개 + 더보기
+let found = null, findMsg = '', loadedAt = 0;   // v0.18.55 [플레이어] 찾은 사람 · 12/9 화면 새로 받은 시각
 const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [] }, ww: { look: 50, cap: 10000, outer: 20, tiers: {} }, att: {} });
 const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } }, att: { ...e.att, ...(o.att || {}) } }; };
 const copy = o => JSON.parse(J(o)), when = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const day = d => new Date(Date.now() + d * 864e5 + 9 * 36e5).toISOString().slice(0, 10) + 'T00:00';
-let token = '', cat = null, srv = {}, pub = EMPTY(), st = EMPTY(), reports = [], stats = null, done = new Set(), tab = 'reports', q = '', table = 'crop', only = false, show = 60, rf = 'open', auto = false, busy = false, arm = '', note = '', vmode = 'num';
+let token = '', cat = null, srv = {}, pub = EMPTY(), st = EMPTY(), reports = [], stats = null, done = new Set(), tab = 'dash', q = '', table = 'crop', only = false, show = 60, rf = 'open', auto = false, busy = false, arm = '', note = '', vmode = 'num';
 const shots = new Map();
 
 // ---- 서버
@@ -62,7 +63,7 @@ async function load() {
   }
 }
 function login() {
-  $('#login').hidden = false; $('#refresh').hidden = $('#dock').hidden = true; if (!cat) $('#main').textContent = '';
+  $('#login').hidden = false; $('#refresh').hidden = $('#dock').hidden = true; $('#title').textContent = '로그인'; if (!cat) $('#main').textContent = '';
   const g = window.google?.accounts?.id; if (!g) { setTimeout(login, 300); return; }
   g.initialize({ client_id: CLIENT, callback: onGoogle, auto_select: true, itp_support: true });
   g.renderButton($('#gbtn'), { size: 'large', text: 'signin_with', locale: 'ko' }); g.prompt();
@@ -74,7 +75,7 @@ async function refresh(first) {
   try {
     const clean = J(st) === J(pub), old = srv.pub?.version;
     const [a, rep, sta] = await Promise.all([call('admin', { action: 'load' }), getReports(), call('stats', { action: 'view' }).catch(() => null)]);
-    take(a); reports = rep; stats = sta;
+    take(a); reports = rep; stats = sta; loadedAt = Date.now();
     if (first) { let d = null; try { d = JSON.parse(localStorage.getItem('draft') || 'null'); } catch (e) {} st = d && d.v === (srv.pub?.version || 0) ? fill(d.st) : copy(pub); }
     else if (clean) st = copy(pub);
     else if (old !== srv.pub?.version) note = '다른 기기에서 적용한 내용이 있어요. 바꾼 것을 버리고 다시 해 주세요';
@@ -170,28 +171,89 @@ const inp = (a, i, k, l, t = 'text', x = '') => `<label ${t === 'area' ? 'class=
 // 현황 그래프: 막대를 누르거나 올리면 위 글자가 그날 숫자로 바뀐다
 const span = e => { const f = x => x ? `${+x.slice(5, 7)}/${+x.slice(8, 10)} ${x.slice(11, 16)}` : '?', now = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 16); return `${f(e.from)} ~ ${f(e.until)}${e.from <= now && now < e.until ? ' · 지금 진행 중' : now >= e.until ? ' · 끝남' : ''}`; };   // v0.18.58 카드 제목 옆 기간
 const md = d => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
-function bars(title, days, k) {
-  const top = Math.max(1, ...days.map(d => d[k])), l = days[days.length - 1];
-  return `<section class="ch1" style="max-width:${Math.max(130, days.length * 26)}px"><h2>${title}</h2><p class="tip">${md(l.d)} <b>${l[k]}명</b></p><div class="plot">${days.map(d => `<i data-tip="${md(d.d)}|${d[k]}명"><s style="height:${d[k] / top * 100}%"></s></i>`).join('')}</div><p class="ax"><span>${md(days[0].d)}</span><span>${days.length > 1 ? md(l.d) : ''}</span></p></section>`;
-}
 function rows(title, list) {
   const top = Math.max(1, ...list.map(x => x[1])), sum = list.reduce((a, x) => a + x[1], 0) || 1;
-  return `<section class="ch1"><h2>${title}</h2>${list.map(([n, v]) => `<div class="hb"><span>${esc(n)}</span><i><s style="width:${v / top * 100}%"></s></i><b>${v}명 · ${Math.round(v / sum * 100)}%</b></div>`).join('')}</section>`;
+  return `<section class="card ch1"><h3>${title}</h3>${list.map(([n, v]) => `<div class="hb"><span>${esc(n)}</span><i><s style="width:${v / top * 100}%"></s></i><b>${v}명 · ${Math.round(v / sum * 100)}%</b></div>`).join('')}</section>`;
+}
+// ---- 12/9 대시보드 (사용자 요청: 통계 사이트처럼 한눈에 + 카드마다 마지막 수집 시각)
+const kst = t => new Date(new Date(t).getTime() + 9 * 36e5).toISOString();
+const hm = t => { const k = kst(t), today = kst(Date.now()).slice(0, 10) === k.slice(0, 10); return (today ? '' : `${+k.slice(5, 7)}/${+k.slice(8, 10)} `) + k.slice(11, 16); };
+const ago = t => { const m = Math.round((Date.now() - new Date(t).getTime()) / 6e4); return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : Math.floor(m / 1440) + '일 전'; };
+const got = t => t ? `마지막 수집 ${hm(t)} (${ago(t)})` : '마지막 수집 시각은 서버 업데이트 뒤 나와요';
+const isAuto = r => String(r.text).startsWith('[자동]');
+const nowK = () => kst(Date.now()).slice(0, 16), live = e => e.from <= nowK() && nowK() < e.until;
+const md2 = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+const step = v => { if (v <= 1) return 1; const p = 10 ** Math.floor(Math.log10(v)), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; };
+const hbar = (list, fmt) => { const top = Math.max(1, ...list.map(x => x[1])); return `<div class="bars">${list.map(([n, v, old]) => `<div class="${old ? 'old' : ''}"><span>${esc(n)}</span><i><s style="width:${v / top * 100}%"></s></i><span>${fmt(v)}</span></div>`).join('')}</div>`; };
+// 최근 14일 접속·가입 선 그래프 (선 2개 = 범례 + 끝 숫자 · 올리면 그날 숫자)
+function lineChart(days) {
+  const V = innerWidth < 760 ? 360 : 600, L = 40, R = V - 14, T = 16, B = 186,   // 폰은 좁은 그림판 → 글자가 작아지지 않게
+  n = days.length, st3 = step(Math.max(3, ...days.map(d => Math.max(d.a, d.n))) / 3), top = st3 * 3;
+  const x = i => n > 1 ? L + (R - L) * i / (n - 1) : (L + R) / 2, y = v => B - (B - T) * v / top, pts = k => days.map((d, i) => `${x(i).toFixed(1)},${y(d[k]).toFixed(1)}`).join(' ');
+  const tip = d => `${md2(d.d)}|${d.a}|${d.n}`, l = days[n - 1], w = n > 1 ? (R - L) / (n - 1) : R - L;
+  const grid = [0, 1, 2, 3].map(j => `<line class="${j ? 'gl' : 'base'}" x1="${L}" x2="${R}" y1="${y(st3 * j)}" y2="${y(st3 * j)}"/><text x="${L - 8}" y="${y(st3 * j) + 4}" text-anchor="end">${(st3 * j).toLocaleString('ko-KR')}</text>`).join('');
+  const lab = (k, c) => { const ya = y(l.a), yn = y(l.n), up = k === 'a' ? ya <= yn : yn < ya, yy = (k === 'a' ? ya : yn) + (up ? -8 : 16); return `<text class="${c}" x="${x(n - 1) - 6}" y="${Math.max(12, Math.min(B - 4, yy))}" text-anchor="end">${l[k]}</text>`; };
+  return `<p class="ltip">${md2(l.d)} · 접속 <b>${l.a}명</b> · 새 가입 <b>${l.n}명</b></p>
+    <svg class="lc" viewBox="0 0 ${V} 214" width="100%" role="img" aria-label="최근 ${n}일 접속과 새 가입">${grid}
+    <polyline class="la" points="${pts('a')}"/><polyline class="lb" points="${pts('n')}"/>
+    <line class="xh" x1="${x(n - 1)}" x2="${x(n - 1)}" y1="${T}" y2="${B}"/>
+    <circle class="da" cx="${x(n - 1)}" cy="${y(l.a)}" r="4"/><circle class="db" cx="${x(n - 1)}" cy="${y(l.n)}" r="4"/>${lab('a', 'ta')}${lab('n', 'tb')}
+    <text x="${L}" y="206">${md2(days[0].d)}</text>${n > 2 ? `<text x="${x(Math.floor((n - 1) / 2))}" y="206" text-anchor="middle">${md2(days[Math.floor((n - 1) / 2)].d)}</text>` : ''}<text x="${R}" y="206" text-anchor="end">오늘</text>
+    ${days.map((d, i) => `<rect data-pt="${tip(d)}" data-x="${x(i)}" data-ya="${y(d.a)}" data-yn="${y(d.n)}" x="${x(i) - w / 2}" y="0" width="${w}" height="${B}" fill="transparent"/>`).join('')}</svg>`;
+}
+function pt(e) {   // 선 그래프: 올리거나 누른 날로 세로선·점·글자 옮기기
+  const r = e.target.closest && e.target.closest('[data-pt]'); if (!r) return;
+  const g = r.ownerSVGElement, [d, a, n] = r.dataset.pt.split('|'), X = r.dataset.x;
+  g.querySelector('.xh').setAttribute('x1', X); g.querySelector('.xh').setAttribute('x2', X);
+  g.querySelector('.da').setAttribute('cx', X); g.querySelector('.da').setAttribute('cy', r.dataset.ya);
+  g.querySelector('.db').setAttribute('cx', X); g.querySelector('.db').setAttribute('cy', r.dataset.yn);
+  g.closest('.card').querySelector('.ltip').innerHTML = `${esc(d)} · 접속 <b>${esc(a)}명</b> · 새 가입 <b>${esc(n)}명</b>`;
+}
+function dash() {
+  const s = stats && stats.stats, at = (stats && stats.at) || {}, P = srv.pub ? pub : null;
+  const openN = reports.filter(r => !done.has(r.id) && !isAuto(r)).length, autoN = reports.filter(r => !done.has(r.id) && isAuto(r)).length;
+  const lastRep = reports.reduce((m, r) => Math.max(m, new Date(r.at).getTime() || 0), 0);
+  const go = (t, label, tag, warn) => `<button data-tab="${t}"><span>${label}</span><span class="tag ${warn ? 'w' : ''}">${esc(tag)}</span></button>`;
+  const ns = pub.notices.filter(live), es = pub.events.filter(live), se = pub.settings;
+  const alerts = `<div class="card alerts"><h3>지금 확인할 것</h3>
+    ${go('reports', '📮 안 본 제보', openN + '개', openN > 0)}${go('reports', '🤖 안 본 자동 보고', autoN + '개', false)}
+    ${se.maintenance ? go('settings', '🛠 점검 중 (운영자만 들어옴)', '켜짐', true) : ''}
+    ${ns.length ? ns.slice(0, 3).map(e => go('notices', '📢 ' + esc(e.title || '제목 없는 공지'), '~' + md2(e.until) + (e.to ? ' · 한 사람' : ''), false)).join('') : go('notices', '📢 진행 중 공지', '없음', false)}
+    ${es.length ? es.map(e => go('events', '🎉 ' + esc(e.title || '이름 없는 이벤트'), '~' + md2(e.until), false)).join('') : go('events', '🎉 진행 중 이벤트', '없음', false)}
+    ${go('settings', '🛠 최소 버전', se.minAndroid || se.minIos ? `안드 ${se.minAndroid || '—'} · 아이폰 ${se.minIos || '—'}` : '없음', false)}
+    ${se.off.length ? go('settings', '🚫 닫아 둔 기능', se.off.length + '개', true) : ''}
+    ${go('values', '🔧 서버에서 바꿔 둔 값', Object.keys(pub.values).length + '개', false)}
+    ${diff() ? go('values', '✏️ 아직 적용 안 한 것', diff() + '개', true) : ''}
+    <div class="when">${P ? `운영실 적용 ${hm(srv.pub.at)} (${ago(srv.pub.at)})` : '아직 운영실에서 적용한 것이 없어요'}</div></div>`;
+  // 제보 최근 7일 종류별
+  const wk = Date.now() - 7 * 864e5, rk = {};
+  for (const r of reports) if (new Date(r.at).getTime() >= wk) { const k = isAuto(r) ? '자동 보고' : KIND[r.kind] || r.kind; rk[k] = (rk[k] || 0) + 1; }
+  const repCard = `<div class="card"><h3>제보 <small>최근 7일 종류별</small></h3>${Object.keys(rk).length ? hbar(Object.entries(rk).sort((a, b) => (a[0] === '자동 보고') - (b[0] === '자동 보고') || b[1] - a[1]).map(([k, v]) => [k, v, k === '자동 보고']), v => v + '개') : '<p class="hint">최근 7일 제보가 없어요.</p>'}<div class="when">${lastRep ? `가장 최근 제보 ${hm(lastRep)} (${ago(lastRep)})` : '제보 없음'}</div></div>`;
+  if (!stats || !s) return `<div class="grid g2"><div class="card"><h3>이용 현황</h3><p class="hint">${!stats ? '현황을 받지 못했어요. 새로고침해 주세요.' : '아직 기록이 없어요.'}</p></div>${alerts}</div><div class="grid g3">${repCard}</div>`;
+  const dayAt = n => new Date(Date.parse(stats.today) - n * 864e5).toISOString().slice(0, 10), get = d => ({ d, n: 0, a: 0, r1: 0, r7: 0, ...s.days[d] });
+  const first = Object.keys(s.days).sort()[0], days = []; for (let i = 29; i >= 0; i--) if (dayAt(i) >= first) days.push(get(dayAt(i)));
+  const t = get(dayAt(0)), y = get(dayAt(1)), sa = at.stats;
+  const delta = (a, b) => a === b ? '<div class="d">어제와 같아요</div>' : `<div class="d ${a > b ? 'up' : 'dn'}">${a > b ? '▲' : '▼'} 어제보다 ${a > b ? '+' : '−'}${Math.abs(a - b)}</div>`;
+  const back = (k, n) => { const c = days.filter(d => d.d < dayAt(n)).slice(-7), all = c.reduce((a, d) => a + d.n, 0), came = c.reduce((a, d) => a + d[k], 0); return all ? [Math.round(came / all * 100) + '%', `${all}명 중 ${came}명`] : ['—', `가입 ${n + 1}일 뒤부터 나와요`]; };
+  const r1 = back('r1', 1), r7 = back('r7', 7), os = s.os || {}, osAll = Object.values(os).reduce((a, v) => a + v, 0) || 1;
+  const osTxt = Object.entries(os).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${{ android: '안드', ios: '아이폰', pc: 'PC' }[k] || k} ${Math.round(v / osAll * 100)}%`).join(' · ');
+  const kpi = (l, v, d, w) => `<div class="card kpi"><small>${l}</small><div class="v">${v}</div>${d}<div class="when">${w}</div></div>`;
+  const kpis = `<div class="grid kpis">${kpi('오늘 접속', t.a.toLocaleString('ko-KR') + '명', delta(t.a, y.a), got(sa))}${kpi('오늘 새 가입', t.n.toLocaleString('ko-KR') + '명', delta(t.n, y.n), got(sa))}${kpi('다음 날 다시 옴', r1[0], `<div class="d">${r1[1]}</div>`, '최근 7일 가입자 기준')}${kpi('7일 뒤 다시 옴', r7[0], `<div class="d">${r7[1]}</div>`, '8일 넘은 가입자 중 최근 7일')}${kpi('전체 가입자', s.total.toLocaleString('ko-KR') + '명', `<div class="d">${osTxt || '—'}</div>`, got(sa))}</div>`;
+  const d14 = days.slice(-14);
+  const chart = `<div class="card"><h3>날짜별 접속·가입 <small>최근 ${d14.length}일</small></h3><div class="legend"><span><i class="ka"></i>접속</span><span><i class="kb"></i>새 가입</span></div>${lineChart(d14)}<div class="when">${got(sa)}</div>
+    <details><summary>표로 보기</summary><table><tr><th>날짜</th><th>새 가입</th><th>접속</th><th>다음 날 옴</th><th>7일 뒤 옴</th></tr>${days.slice().reverse().map(d => `<tr><td>${md(d.d)}</td><td>${d.n}</td><td>${d.a}</td><td>${d.r1}</td><td>${d.r7}</td></tr>`).join('')}</table></details></div>`;
+  // 앱 버전: 최신 하나 + 그 전 (옛 버전이 얼마나 남았나)
+  const vs = Object.entries(s.ver || {}).sort((a, b) => b[0].localeCompare(a[0], 'en', { numeric: true })), vAll = vs.reduce((a, x) => a + x[1], 0) || 1;
+  const vl = vs.slice(0, 3).map(([k, v], i) => [k, v, i > 0]); if (vs.length > 3) vl.push(['그 전', vs.slice(3).reduce((a, x) => a + x[1], 0), true]);
+  const verCard = `<div class="card"><h3>앱 버전 <small>옛 버전이 얼마나 남았나</small></h3>${hbar(vl, v => Math.round(v / vAll * 100) + '%')}<div class="when">사람마다 마지막 접속 기준 · ${got(sa).replace('마지막 수집 ', '')}</div></div>`;
+  const hg = [['시작 전', 0, 0], ['1~2', 1, 2], ['3~5', 3, 5], ['6~9', 6, 9], ['10+', 10, 999]].map(([l, lo, hi]) => [l, Object.entries(s.hall || {}).reduce((a, [k, v]) => a + (+k >= lo && +k <= hi ? v : 0), 0)]);
+  const hallCard = `<div class="card"><h3>마을 단계 <small>회관 단계 합</small></h3>${hbar(hg, v => v.toLocaleString('ko-KR') + '명')}<div class="when">${got(sa)}</div></div>`;
+  const er = errView().replace('</section>', `<div class="when">${got(at.errors)}</div></section>`), fu = funnelView();
+  return `${kpis}<div class="grid g2">${chart}${alerts}</div><div class="grid g3">${verCard}${hallCard}${repCard}</div>
+    <h3 class="gh">자세히</h3><div class="grid g2b">${er}${fu ? fu.replace('</section>', `<div class="when">${got(at.funnel)}</div></section>`) : ''}</div>`;
 }
 const views = {
-  stats() {
-    if (!stats) return '<p>현황을 받지 못했어요. 새로고침해 주세요.</p>';
-    const s = stats.stats; if (!s) return '<p>아직 기록이 없어요. 0.18.51 버전 앱으로 들어온 사람부터 세요.</p>';
-    const at = n => new Date(Date.parse(stats.today) - n * 864e5).toISOString().slice(0, 10), get = d => ({ d, n: 0, a: 0, r1: 0, r7: 0, ...s.days[d] });
-    const start = Object.keys(s.days).sort()[0], days = []; for (let i = 29; i >= 0; i--) if (at(i) >= start) days.push(get(at(i)));
-    const t = get(at(0)), y = get(at(1)), week = days.slice(-7).reduce((a, d) => a + d.n, 0);
-    const back = (k, n) => { const c = days.filter(d => d.d < at(n)), all = c.reduce((a, d) => a + d.n, 0), came = c.reduce((a, d) => a + d[k], 0); return all ? [Math.round(came / all * 100) + '%', `${all}명 중 ${came}명`] : ['—', `${n + 1}일 뒤부터 나와요`]; };
-    const tile = (l, v, sub) => `<div><small>${l}</small><b>${v}</b><small>${sub}</small></div>`, r1 = back('r1', 1), r7 = back('r7', 7);
-    return `<div class="tiles">${tile('오늘 새 가입자', t.n + '명', `어제 ${y.n}명`)}${tile('오늘 접속자', t.a + '명', `어제 ${y.a}명`)}${tile('전체 가입자', s.total + '명', `최근 7일 +${week}명`)}${tile('다음 날 다시 온 사람', ...r1)}${tile('7일 뒤 다시 온 사람', ...r7)}</div>
-      <div class="charts">${bars('새 가입자', days, 'n')}${bars('접속자', days, 'a')}${rows('어디까지 했는지 (마을 단계)', Object.entries(s.hall).sort((a, b) => a[0] - b[0]).map(([k, v]) => [k === '0' ? '시작 전' : k + '단계', v]))}${rows('기기', Object.entries(s.os).map(([k, v]) => [{ android: '안드로이드', ios: '아이폰', pc: 'PC' }[k] || k, v]))}${rows('앱 버전', Object.entries(s.ver).sort((a, b) => b[0].localeCompare(a[0], 'en', { numeric: true })))}</div>
-      ${errView()}${funnelView()}
-      <details><summary>날짜별 숫자</summary><table><tr><th>날짜</th><th>새 가입</th><th>접속</th><th>다음 날 옴</th><th>7일 뒤 옴</th></tr>${days.slice().reverse().map(d => `<tr><td>${md(d.d)}</td><td>${d.n}</td><td>${d.a}</td><td>${d.r1}</td><td>${d.r7}</td></tr>`).join('')}</table></details>`;
-  },
+  dash,
   reports() {
     const base = reports.filter(r => auto || !String(r.text).startsWith('[자동]')), n = base.filter(r => !done.has(r.id)).length, rows = base.filter(r => rf === 'all' || (rf === 'done') === done.has(r.id)).slice(0, 100);
     return `<div class="bar two"><select id="rf" aria-label="보기"><option value="open" ${rf === 'open' ? 'selected' : ''}>안 본 것 ${n}개</option><option value="done" ${rf === 'done' ? 'selected' : ''}>처리한 것</option><option value="all" ${rf === 'all' ? 'selected' : ''}>모두</option></select><label class="ck"><input type="checkbox" id="auto" ${auto ? 'checked' : ''}>자동 보고도</label></div>` +
@@ -216,7 +278,7 @@ function wwView() {
 // v0.18.55 [현황] 많이 난 오류 5개 (최근 14일) · 튜토리얼 어디까지 (메인 퀘스트 몇 번째까지 한 사람 수)
 function errView() {
   const e = (stats && stats.errors) || [];
-  return `<section class="ch1"><h2>많이 난 오류 (최근 14일)</h2>${e.length ? e.map(x => `<div class="hb"><span>${esc(x.msg)}</span><b>${x.n}번</b></div>`).join('') : '<p class="hint">오류 기록이 없어요.</p>'}</section>`;
+  return `<section class="card ch1"><h3>많이 난 오류 <small>최근 14일</small></h3>${e.length ? e.map(x => `<div class="hb e"><span>${esc(x.msg)}</span><b>${x.n}번</b></div>`).join('') : '<p class="hint">오류 기록이 없어요.</p>'}</section>`;
 }
 function funnelView() {
   const f = (stats && stats.funnel) || {}, ks = Object.keys(f).map(Number).sort((a, b) => a - b);
@@ -255,7 +317,12 @@ setInterval(() => { if (token && cat && !busy && document.visibilityState === 'v
 
 function render() {
   if (!cat) return;
-  $('#nav').innerHTML = Object.entries(TABS).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('');
+  const openN = reports.filter(r => !done.has(r.id) && !isAuto(r)).length, nb = k => k === 'reports' && openN ? `<b class="nb">${openN}</b>` : '';
+  $('#nav').innerHTML = Object.entries(TABS).map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}"><span>${ICON[k]} ${n}</span>${nb(k)}</button>`).join('');
+  // 12/9 폰: 아래 탭 4개 + 더보기 (플레이어·이벤트·점검)
+  $('#tabs').innerHTML = PHONE.map(k => `<button data-tab="${k}" aria-selected="${k === tab}"><i>${ICON[k]}</i>${TABS[k]}${nb(k)}</button>`).join('') + `<button id="moreTabs" aria-selected="${!PHONE.includes(tab)}" aria-expanded="${!$('#sheet').hidden}"><i>⋯</i>더보기</button>`;
+  $('#sheet').innerHTML = Object.keys(TABS).filter(k => !PHONE.includes(k)).map(k => `<button data-tab="${k}" aria-selected="${k === tab}">${ICON[k]} ${TABS[k]}</button>`).join('');
+  $('#title').textContent = TABS[tab]; $('#loaded').textContent = loadedAt ? `화면 새로 받음 ${hm(loadedAt)}` : '';
   $('#main').innerHTML = views[tab](); if (tab === 'values') list();
   document.querySelectorAll('[data-shot]').forEach(x => seen.observe(x)); dock();
 }
@@ -284,12 +351,13 @@ document.addEventListener('change', e => {
   if (J(v) === J(b)) delete st.values[k]; else st.values[k] = v;
   const h = t.closest('[data-cell]'), td = h.tagName === 'TD', box = document.createElement(td ? 'tr' : 'div'); box.innerHTML = td ? cell(r, f) : field(r, f); h.replaceWith(box.firstElementChild); touch();
 });
-const tip = e => { const i = e.target.closest('[data-tip]'); if (!i) return; const [d, v] = i.dataset.tip.split('|'); i.parentNode.querySelector('.on')?.classList.remove('on'); i.className = 'on'; i.closest('section').querySelector('.tip').innerHTML = `${esc(d)} <b>${esc(v)}</b>`; };
-document.addEventListener('pointerover', tip);
+document.addEventListener('pointerover', pt);
 document.addEventListener('click', async e => {
-  tip(e);
+  pt(e);
   const t = e.target.closest('button'); if (!t) { if (e.target.closest('dialog.pic')) $('#dlg').close(); return; }
   const d = t.dataset;
+  if (t.id === 'moreTabs') { $('#sheet').hidden = !$('#sheet').hidden; t.setAttribute('aria-expanded', !$('#sheet').hidden); return; }
+  $('#sheet').hidden = true;
   if (d.tab) { tab = d.tab; arm = ''; render(); scrollTo(0, 0); }
   else if (t.id === 'refresh') refresh();
   else if (t.id === 'more') { show += 60; list(); }
@@ -309,5 +377,6 @@ document.addEventListener('click', async e => {
   else if (d.gift) { const id = Date.now().toString(36); st.notices.push({ id, title: '선물이 도착했어요', text: '', from: day(0), until: day(7), gold: 0, gems: 0, item: '', count: 0, to: d.gift }); tab = 'notices'; touch(); render(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pq') findPlayer(); });
+let rsz = 0; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (tab === 'dash' && cat) render(); }, 300); });   // 12/9 그래프 폭
 start();   // v0.18.64 저장된 세션이 있으면 로그인 없이
 }
