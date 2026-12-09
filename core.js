@@ -91,7 +91,7 @@ function compile(cat, st, version) {
         const tf = t + '.' + f, signed = (cat.core.signed || []).includes(tf);   // v0.18.64 감정 값 등은 음수도
         if (typeof v !== 'number' || !(signed ? v >= -100 : v >= 0) || v > 2e9) { errs.push(l + (signed ? ': 숫자여야 해요' : ': 0 이상 숫자여야 해요')); continue; }
         if (t === 'config' ? cat.core.types[f] !== 'float' : !['growSeconds', 'buildSeconds', 'seconds'].includes(f) && !(cat.core.floats || []).includes(tf)) v = rint(v);
-        if (t === 'weekly' && f === 'amount' && v < 1) { errs.push(l + ': 1 이상이어야 해요'); continue; }
+        if ((t === 'weekly' && f === 'amount' || t === 'ach' && f === 'goal') && v < 1) { errs.push(l + ': 1 이상이어야 해요'); continue; }
         if (cur > 0 && (v > cur * 10 || v < cur / 10)) warns.push(`${l}: ${cur} → ${v} (10배 넘게 바뀌어요)`);
       }
       if (same(v, cur)) continue;
@@ -156,9 +156,13 @@ function compile(cat, st, version) {
       tiers.sort((x, y) => x.min - y.min);
       if (!tiers.length) errs.push(nm + '모으기: 구간을 하나 이상 적어 주세요 (몇 개 이상 → 보상)');
       tog = { item: ti, goal, tiers };
-      notes.push(`${nm}모두 함께 모으기: ${nmOf(ti)} ${goal.toLocaleString()}개 · ` + tiers.map((t, k) => `${t.min.toLocaleString()}개↑ ` + ([t.gold && `${t.gold.toLocaleString()}G`, t.gems && `보석 ${t.gems}`, t.count && `${t.item === 'boost_ticket' ? '힘내기 1시간 이용권' : nmOf(t.item)} ${t.count}`].filter(Boolean).join('+') || '없음')).join(' / ') + ' · 못 채우면 낸 사람에게 힘내기 1시간 이용권');
+      notes.push(`${nm}모두 함께 모으기: ${nmOf(ti)} ${goal.toLocaleString()}개 · ` + tiers.map((t, k) => `${t.min.toLocaleString()}개↑ ` + ([t.gold && `${t.gold.toLocaleString()}G`, t.gems && `보석 ${t.gems}`, t.count && `${t.item === 'boost_ticket' ? '힘내기 30분 이용권' : nmOf(t.item)} ${t.count}`].filter(Boolean).join('+') || '없음')).join(' / ') + ' · 못 채우면 구간 1 이상 낸 사람에게 힘내기 30분 이용권');
     }
     events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) }, evDays ? { att: evDays } : {}, tog ? { tog } : {}));
+  }
+  {   // 1.0.2 모으기 이벤트끼리 기간이 겹치면 안 됨 (게임 카드는 하나만 보임)
+    const tg = events.filter(e => e.tog).sort((x, y) => x.from - y.from);
+    for (let i = 1; i < tg.length; i++) if (tg[i].from < tg[i - 1].until) errs.push(`[이벤트 ${tg[i].title || '이름 없음'}] 모두 함께 모으기 기간이 '${tg[i - 1].title || '이름 없음'}'와 겹쳐요`);
   }
   const att = { gems: days[0].gems, week: days[6].gems, item: '', count: 0, days, events: attEv };
   // v0.18.54 금주의 일꾼 기준 (서버 social.js가 읽음) — 옷 등급표는 앱의 옷 전부, 정하지 않은 옷 = WW_TIER 기본 또는 1

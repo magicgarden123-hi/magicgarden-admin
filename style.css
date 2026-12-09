@@ -95,3 +95,4 @@ main{padding:8px max(3vw,16px) 16px}#login{padding:16px max(3vw,16px)}
 .tog{grid-column:1/-1;margin:0 0 8px}.tog p{margin:4px 0}.tbar{height:14px;border-radius:7px;background:color-mix(in srgb,var(--mut) 25%,transparent);overflow:hidden}.tbar i{display:block;height:100%;background:var(--bar);border-radius:7px}
 .tag.ok{background:#dcefd6;color:#2f6b2a;font-weight:600}.vt .lk{font-size:12px;padding:0;min-height:0}
 .vbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.vbar .seg{margin:0}.vbar small{display:inline}.seg button{white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#b9b4ad;margin-right:6px;vertical-align:middle;flex:none}.dot.on{background:#3cb043;box-shadow:0 0 0 2px #dcefd6}
