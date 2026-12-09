@@ -91,3 +91,5 @@ main{padding:8px max(3vw,16px) 16px}#login{padding:16px max(3vw,16px)}
 }
 .tests .tr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}.tests h3+.tr{border-top:0}.tests .tr small{display:inline;font-size:12px}
 .lk{background:none;border:0;padding:0;min-height:0;color:var(--go);text-decoration:underline;font-size:12px}
+/* 1.0.1 모두 함께 모으기 진행 막대 */
+.tog{grid-column:1/-1;margin:0 0 8px}.tog p{margin:4px 0}.tbar{height:14px;border-radius:7px;background:color-mix(in srgb,var(--mut) 25%,transparent);overflow:hidden}.tbar i{display:block;height:100%;background:var(--bar);border-radius:7px}

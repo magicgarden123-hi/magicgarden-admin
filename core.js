@@ -138,7 +138,27 @@ function compile(cat, st, version) {
     }
     const full = follow(cat, Object.assign({}, over, ev)), d = {};
     for (const k in full) if (!same(full[k], ground[k])) d[k] = full[k];
-    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) }, evDays ? { att: evDays } : {}));
+    // 1.0.1 모두 함께 모으기 (서버 together.js · 게임 TogetherEvent) — 물건을 고르면 켜짐
+    let tog = null;
+    const ti = String(e.togItem || '').trim();
+    if (ti) {
+      const ok = id => cat.rows.some(r => r.i === id) || id === 'boost_ticket', goal = int(e.togGoal), tiers = [];
+      if (!cat.rows.some(r => r.i === ti && ['item', 'crop'].includes(r.t))) errs.push(nm + '모으기: 모을 물건을 목록에서 골라 주세요');
+      if (goal < 1 || goal > 1e9) errs.push(nm + '모으기: 목표 개수를 적어 주세요');
+      for (const k of [1, 2, 3]) {
+        const min = int(e['t' + k + 'Min']), gold = int(e['t' + k + 'Gold']), gems = int(e['t' + k + 'Gems']), it = String(e['t' + k + 'Item'] || '').trim(), c = it ? int(e['t' + k + 'Count']) : 0;
+        if (!min) continue;
+        if (gold < 0 || gold > 1e7 || gems < 0 || gems > 300 || c < 0 || c > 9999) errs.push(`${nm}모으기 구간 ${k}: 골드 1,000만 · 보석 300 · 아이템 9,999개까지예요`);
+        if (it && !ok(it)) errs.push(`${nm}모으기 구간 ${k}: 없는 아이템이에요: ${it}`);
+        if (it && c < 1) errs.push(`${nm}모으기 구간 ${k}: 아이템 개수를 적어 주세요`);
+        tiers.push({ min, gold, gems, item: c > 0 ? it : '', count: c });
+      }
+      tiers.sort((x, y) => x.min - y.min);
+      if (!tiers.length) errs.push(nm + '모으기: 구간을 하나 이상 적어 주세요 (몇 개 이상 → 보상)');
+      tog = { item: ti, goal, tiers };
+      notes.push(`${nm}모두 함께 모으기: ${nmOf(ti)} ${goal.toLocaleString()}개 · ` + tiers.map((t, k) => `${t.min.toLocaleString()}개↑ ` + ([t.gold && `${t.gold.toLocaleString()}G`, t.gems && `보석 ${t.gems}`, t.count && `${t.item === 'boost_ticket' ? '힘내기 1시간 이용권' : nmOf(t.item)} ${t.count}`].filter(Boolean).join('+') || '없음')).join(' / ') + ' · 못 채우면 낸 사람에게 힘내기 1시간 이용권');
+    }
+    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) }, evDays ? { att: evDays } : {}, tog ? { tog } : {}));
   }
   const att = { gems: days[0].gems, week: days[6].gems, item: '', count: 0, days, events: attEv };
   // v0.18.54 금주의 일꾼 기준 (서버 social.js가 읽음) — 옷 등급표는 앱의 옷 전부, 정하지 않은 옷 = WW_TIER 기본 또는 1
