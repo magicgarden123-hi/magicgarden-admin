@@ -158,7 +158,28 @@ function compile(cat, st, version) {
       tog = { item: ti, goal, tiers };
       notes.push(`${nm}모두 함께 모으기: ${nmOf(ti)} ${goal.toLocaleString()}개 · ` + tiers.map((t, k) => `${t.min.toLocaleString()}개↑ ` + ([t.gold && `${t.gold.toLocaleString()}G`, t.gems && `보석 ${t.gems}`, t.count && `${t.item === 'boost_ticket' ? '힘내기 30분 이용권' : nmOf(t.item)} ${t.count}`].filter(Boolean).join('+') || '없음')).join(' / ') + ' · 못 채우면 구간 1 이상 낸 사람에게 힘내기 30분 이용권');
     }
-    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) }, evDays ? { att: evDays } : {}, tog ? { tog } : {}));
+    // 1.0.3 운영자 경매 (서버 auction.js · 게임 AuctionSystem) — 물건을 고르면 켜짐
+    let auc = null;
+    const ai2 = String(e.aucItem || '').trim();
+    if (ai2) {
+      const okG = id => cat.rows.some(r => r.i === id) || id === 'boost_ticket';
+      const cur = String(e.aucCur || 'gold').trim(), count = int(e.aucCount) || 1, start = int(e.aucStart), step = int(e.aucStep) || 1, winners = int(e.aucWinners) || 1;
+      if (!okG(ai2)) errs.push(nm + '경매: 물건을 목록에서 골라 주세요');
+      if (cur !== 'gold' && cur !== 'gems' && !cat.rows.some(r => r.i === cur && ['item', 'crop'].includes(r.t))) errs.push(nm + '경매: 값을 낼 것은 골드·보석 또는 목록의 아이템이에요');
+      if (count < 1 || count > 9999) errs.push(nm + '경매: 물건 개수는 1~9,999개예요');
+      if (start < 1 || start > 1e9) errs.push(nm + '경매: 시작 값을 적어 주세요');
+      if (step < 1 || step > 1e8) errs.push(nm + '경매: 최소 올림 값은 1 이상이에요');
+      if (winners < 1 || winners > 100) errs.push(nm + '경매: 이기는 사람 수는 1~100명이에요');
+      if ((b - a) < 600) errs.push(nm + '경매: 10분 이상 열어 주세요');
+      auc = { item: ai2, count, start, step, winners, cur };
+      const curNm = cur === 'gold' ? '골드' : cur === 'gems' ? '보석' : nmOf(cur);
+      notes.push(`${nm}경매: ${ai2 === 'boost_ticket' ? '힘내기 30분 이용권' : nmOf(ai2)} ${count}개 · ${winners}명 · ${curNm} ${start.toLocaleString()}부터 ${step.toLocaleString()}씩`);
+    }
+    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) }, evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}));
+  }
+  {   // 1.0.3 경매끼리 기간이 겹치면 안 됨 (경매상 NPC는 한 명)
+    const ac = events.filter(e => e.auc).sort((x, y) => x.from - y.from);
+    for (let i = 1; i < ac.length; i++) if (ac[i].from < ac[i - 1].until) errs.push(`[이벤트 ${ac[i].title || '이름 없음'}] 경매 기간이 '${ac[i - 1].title || '이름 없음'}'와 겹쳐요`);
   }
   {   // 1.0.2 모으기 이벤트끼리 기간이 겹치면 안 됨 (게임 카드는 하나만 보임)
     const tg = events.filter(e => e.tog).sort((x, y) => x.from - y.from);
@@ -166,8 +187,9 @@ function compile(cat, st, version) {
   }
   const att = { gems: days[0].gems, week: days[6].gems, item: '', count: 0, days, events: attEv };
   // v0.18.54 금주의 일꾼 기준 (서버 social.js가 읽음) — 옷 등급표는 앱의 옷 전부, 정하지 않은 옷 = WW_TIER 기본 또는 1
-  const W = st.ww || {}, wl = Number(W.look ?? 50), wc = Number(W.cap ?? 10000), wo = Number(W.outer ?? 20), tiers = {};
+  const W = st.ww || {}, wl = Number(W.look ?? 45), wu = Number(W.up ?? 10), wc = Number(W.cap ?? 10000), wo = Number(W.outer ?? 20), tiers = {};
   if (!(wl >= 0 && wl <= 100)) errs.push('금주의 일꾼: 옷 점수 비율은 0~100이에요');
+  if (!(wu >= 0 && wl + wu <= 100)) errs.push('금주의 일꾼: 강화 점수는 0 이상, 옷 + 강화가 100 이하예요');   // 1.0.3
   if (!(wc >= 100 && wc <= 1e6)) errs.push('금주의 일꾼: 일 만점 횟수는 100~1,000,000이에요');
   if (!(wo >= 0 && wo <= 100)) errs.push('금주의 일꾼: 겉옷 무게는 0~100이에요');
   for (const i in (B.cloth || {})) {
@@ -175,8 +197,8 @@ function compile(cat, st, version) {
     if (!(v >= 0 && v <= 4) || v !== Math.floor(v)) errs.push(`금주의 일꾼: ${B.cloth[i].displayName || i} 등급은 0~4예요`);
     tiers[i] = v;
   }
-  const ww = { look: wl, work: 100 - wl, cap: Math.floor(wc), outer: wo, tiers };
-  if (wl !== 50 || wc !== 10000 || wo !== 20) notes.push(`금주의 일꾼: 옷 ${wl} : 일 ${100 - wl} · 일 만점 ${Math.floor(wc).toLocaleString()}번 · 겉옷 무게 ${wo}%`);
+  const ww = { look: wl, up: wu, work: 100 - wl - wu, cap: Math.floor(wc), outer: wo, tiers };
+  if (wl !== 45 || wu !== 10 || wc !== 10000 || wo !== 20) notes.push(`금주의 일꾼: 옷 ${wl} : 일 ${100 - wl - wu} : 강화 ${wu} · 일 만점 ${Math.floor(wc).toLocaleString()}번 · 겉옷 무게 ${wo}%`);
   const tierNotes = Object.keys(W.tiers || {}).filter(i => has(B.cloth || {}, i) && W.tiers[i] !== (has(WW_TIER, i) ? WW_TIER[i] : 1));
   if (tierNotes.length) notes.push('금주의 일꾼 옷 등급: ' + tierNotes.map(i => `${B.cloth[i].displayName || i} ${W.tiers[i]}`).join(', '));
   const off = (s.off || []).filter(f => has(cat.features, f));
@@ -186,6 +208,13 @@ function compile(cat, st, version) {
     if (!/^\d+\.\d+\.\d+$/.test(s[k])) errs.push(`${n} 최소 버전은 0.18.51처럼 적어 주세요`);
     warns.push(`${n}: ${s[k]}보다 옛 버전은 못 들어와요. 스토어에 새 버전이 올라와 있어야 해요`);
     if (!s[u]) errs.push(n + ' 스토어 주소를 적어 주세요');
+  }
+  // 1.0.3 테스터만 최소 버전: 고른 계정(서버 live.js가 계정 번호로 봄)만 이 버전보다 옛 앱이면 업데이트 화면
+  const testers = (Array.isArray(s.testers) ? s.testers : []).filter(x => x && typeof x.id === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(x.id)).slice(0, 200);
+  if (s.testMin) {
+    if (!/^\d+\.\d+\.\d+$/.test(s.testMin)) errs.push('테스터 최소 버전은 1.0.3처럼 적어 주세요');
+    else if (!testers.length) warns.push('테스터 최소 버전을 적었지만 고른 테스터가 없어요');
+    else warns.push(`테스터 ${testers.length}명(${testers.map(x => x.name || x.id).join(', ')}): ${s.testMin}보다 옛 버전이면 업데이트 화면이 떠요. TestFlight·비공개 테스트에 새 버전이 올라와 있어야 해요`);
   }
   if (s.maintenance) warns.push('점검 중이 켜져 있어요. 운영자 말고는 아무도 못 들어와요');
   if (off.length) notes.push('닫은 기능: ' + off.map(f => cat.features[f]).join(', '));
@@ -200,7 +229,8 @@ function compile(cat, st, version) {
     notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, c && `${it} ${c}개`].filter(Boolean).join(' · ') || '선물 없음'));
     return { id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000 };
   });
-  const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events, att: days };
+  const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events, att: days,
+    testMin: s.testMin && testers.length ? s.testMin : '', testers: s.testMin ? testers.map(x => x.id) : [] };
   return { sheet, att, notices, ww, errs, warns, notes };
 }
 root.LiveCore = { compile, WW_TIER };
