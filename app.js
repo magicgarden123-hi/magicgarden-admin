@@ -268,12 +268,20 @@ function dash() {
     <h3 class="gh">자세히</h3><div class="grid g2b">${er}${fu ? fu.replace('</section>', `<div class="when">${got(at.funnel)}</div></section>`) : ''}</div>`;
 }
 // 12/11 값·글 '바꾼 기록': 적용할 때마다 남은 것(서버 hist, 최근 10번) — 바로 앞 것과 달라진 줄만
+// 요약(notes)에 안 나오는 것: 점검 칸(최소 버전 등) · 같은 공지·이벤트의 글 고침
+function extra(a, b) {
+  if (!b) return [];
+  const SN = { maintenance: '점검 중', minAndroid: '안드로이드 최소 버전', minIos: '아이폰 최소 버전', testMin: '테스터 최소 버전', maintenanceText: '점검 안내 글' }, out = [];
+  for (const k in SN) if (J(a.settings[k]) !== J(b.settings[k])) out.push(`${SN[k]} ${b.settings[k] === '' || b.settings[k] == null ? '없음' : b.settings[k]} → ${a.settings[k] === '' || a.settings[k] == null ? '없음' : a.settings[k]}`);
+  for (const [k, n] of [['notices', '공지'], ['events', '이벤트']]) { const m = new Map(b[k].map(x => [x.id, J(x)])); for (const x of a[k]) if (m.has(x.id) && m.get(x.id) !== J(x)) out.push(`${n} '${x.title || '제목 없음'}' 고침`); }
+  return out;
+}
 function histCard() {
   if (!srv.pub) return '';
   const all = [{ at: srv.pub.at, state: srv.pub.state }].concat(srv.hist || []);
   if (!histC || histC.src !== srv) {
     const notes = all.map(x => { try { return LiveCore.compile(cat, fill(x.state), 1).notes; } catch (e) { return []; } });
-    histC = { src: srv, rows: all.slice(0, Math.max(1, all.length - 1)).map((x, i) => { const p = notes[i + 1] || []; return { at: x.at, lines: notes[i].filter(n => !p.includes(n)).concat(p.filter(n => !notes[i].includes(n)).map(n => '빠짐: ' + n)) }; }) };
+    histC = { src: srv, rows: all.slice(0, Math.max(1, all.length - 1)).map((x, i) => { const p = notes[i + 1] || []; return { at: x.at, lines: notes[i].filter(n => !p.includes(n)).concat(p.filter(n => !notes[i].includes(n)).map(n => '빠짐: ' + n), extra(fill(x.state), all[i + 1] ? fill(all[i + 1].state) : null)) }; }) };
   }
   const rows = histC.rows, sum = l => l.length ? esc(l.slice(0, 2).join(' · ')) + (l.length > 2 ? ` <small class="in">외 ${l.length - 2}개</small>` : '') : '바뀐 것 없음';
   return `<section class="card hist"><h3>바꾼 기록 <small class="in">최근 ${rows.length}번 · 맨 위가 지금 게임에 적용된 것</small></h3>${rows.map(r => `<div class="hr"><span>${r.at ? hm(r.at) : '?'}</span>${r.lines.length > 2 ? `<details><summary>${sum(r.lines)}</summary><ul>${r.lines.slice(0, 80).map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : `<span>${sum(r.lines)}</span>`}</div>`).join('')}${srv.back ? '<div class="acts"><button id="back">바로 전으로 되돌리기</button></div>' : ''}</section>`;
@@ -289,12 +297,13 @@ function timeline(list, title) {
 const views = {
   dash,
   reports() {   // 12/11 개편(시안): 위 칩(안 본 것·처리한 것·모두 / 종류) · 종류 꼬리표 · 자동 보고는 같은 글끼리 한 줄
+    const akey = r => String(r.text).split('\n')[0].replace(/^\[자동\]\s*/, '').split(/[\d·:(]/)[0].trim().slice(0, 40) || '자동 보고';   // 숫자 앞 낱말끼리 (예: 느린 접속)
     const kindOf = r => isAuto(r) ? 'auto' : ['bug', 'inconvenience', 'idea'].includes(r.kind) ? r.kind : 'report';
     const KN = { bug: '버그', inconvenience: '불편', idea: '요청', report: '신고', auto: '자동 보고' };
     const inF = r => rf === 'all' || (rf === 'done') === done.has(r.id), openN = reports.filter(r => !done.has(r.id) && !isAuto(r)).length;
     const cnt = k => reports.filter(r => kindOf(r) === k && inF(r)).length;
     const base = reports.filter(r => inF(r) && (!rk || kindOf(r) === rk)), hand = base.filter(r => !isAuto(r)).slice(0, 100);
-    const gm = new Map(); for (const r of base.filter(isAuto)) { const k = String(r.text).split('\n')[0].replace(/^\[자동\]\s*/, '').replace(/\d+/g, '#').slice(0, 60); if (!gm.has(k)) gm.set(k, []); gm.get(k).push(r); }
+    const gm = new Map(); for (const r of base.filter(isAuto)) { const k = akey(r); if (!gm.has(k)) gm.set(k, []); gm.get(k).push(r); }
     agroups = [...gm.values()].sort((a, b) => b.length - a.length);
     const last = reports.reduce((m, r) => Math.max(m, new Date(r.at).getTime() || 0), 0);
     const chip = (attr, v, cur, label) => `<button data-${attr}="${v}" aria-pressed="${cur === v}">${label}</button>`;
@@ -302,7 +311,7 @@ const views = {
     const card = r => `<article class="rep ${r.hasShot ? '' : 'no'} ${done.has(r.id) ? 'ok' : ''}">${r.hasShot ? `<button class="shot" data-shot="${esc(r.id)}" aria-label="사진 크게 보기">사진 받는 중</button>` : ''}<div><b>${tag(r)} ${esc(r.village || '이름 없는 마을')}</b><small>${esc(when(r.at))}${r.version ? ' · ' + esc(r.version) : ''}${r.device ? ' · ' + esc(r.device) : ''}${r.level ? ' · Lv ' + esc(r.level) : ''}</small><p>${esc(r.text)}</p>${r.target && r.kind === 'village_desc' ? `<button data-descdel="${esc(r.id)}">소개 글 지우기</button>` : ''}${r.target && (r.kind === 'village_name' || r.kind === 'worker_name') ? `<button data-rename="${esc(r.id)}">${r.kind === 'village_name' ? '마을 이름 바꾸기' : '일꾼 이름 바꾸기'}</button> ` : ''}<button data-done="${esc(r.id)}">${done.has(r.id) ? '안 본 것으로' : '처리함'}</button></div></article>`;
     const range = a => { const t = a.map(r => new Date(r.at).getTime()).sort((x, y) => x - y); return t.length > 1 ? `${hm(t[0])} ~ ${hm(t[t.length - 1])}` : hm(t[0]); };
     const vers = a => { const v = [...new Set(a.map(r => r.version).filter(Boolean))].sort(); return v.length ? ' · ' + (v.length > 1 ? `${v[0]}~${v[v.length - 1]}` : v[0]) : ''; };
-    const gcard = (a, i) => `<article class="rep no grp ${a.every(r => done.has(r.id)) ? 'ok' : ''}"><div><b><span class="tag k-auto">자동 보고</span> ${esc(String(a[0].text).split('\n')[0].replace(/^\[자동\]\s*/, '').slice(0, 60))} <em class="cnt">${a.length}</em></b><small>${esc(range(a))} · 기기 ${new Set(a.map(r => r.device || r.village)).size}대${esc(vers(a))}</small><details><summary>하나씩 보기</summary><ul>${a.slice(0, 50).map(r => `<li>${esc(when(r.at))} · ${esc(r.village || '이름 없는 마을')}${r.device ? ' · ' + esc(r.device) : ''}<br>${esc(r.text)}</li>`).join('')}</ul></details>${a.some(r => !done.has(r.id)) ? `<button data-donegrp="${i}">모두 처리함</button>` : ''}</div></article>`;
+    const gcard = (a, i) => `<article class="rep no grp ${a.every(r => done.has(r.id)) ? 'ok' : ''}"><div><b><span class="tag k-auto">자동 보고</span> ${esc(akey(a[0]))} <em class="cnt">${a.length}</em></b><small>${esc(range(a))} · 기기 ${new Set(a.map(r => r.device || r.village)).size}대${esc(vers(a))}</small><details><summary>하나씩 보기</summary><ul>${a.slice(0, 50).map(r => `<li>${esc(when(r.at))} · ${esc(r.village || '이름 없는 마을')}${r.device ? ' · ' + esc(r.device) : ''}<br>${esc(r.text)}</li>`).join('')}</ul></details>${a.some(r => !done.has(r.id)) ? `<button data-donegrp="${i}">모두 처리함</button>` : ''}</div></article>`;
     return `<p class="hint">${last ? `가장 최근 제보 ${hm(last)} (${ago(last)})` : '아직 제보가 없어요'}</p><div class="chips">${chip('rf', 'open', rf, `안 본 것 ${openN}`)}${chip('rf', 'done', rf, '처리한 것')}${chip('rf', 'all', rf, '모두')}</div><div class="chips">${chip('rk', '', rk, '종류 모두')}${['bug', 'inconvenience', 'idea', 'report', 'auto'].map(k => chip('rk', k, rk, `${KN[k]} ${cnt(k)}`)).join('')}</div>` +
       ((hand.map(card).join('') + agroups.map(gcard).join('')) || '<p>여기에 해당하는 제보가 없어요.</p>');
   },
