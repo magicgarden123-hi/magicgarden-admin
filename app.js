@@ -406,19 +406,19 @@ function refTable() {
 }
 async function loadVill() {
   if (villBusy) return; villBusy = true; villErr = ''; if (tab === 'villages') render();
-  try { const r = await call('social', { action: 'admin_villages' }); vill = r.rows || []; villRefs = r.refs || []; villAt = Date.now(); }
+  try { const r = await call('social', { action: 'admin_villages' }); vill = (r.rows || []).filter(x => !x.dummy); /* 12/13 더미 마을은 아예 빼고 봄 */ villRefs = r.refs || []; villAt = Date.now(); }
   catch (e) { villErr = e.message; }
   villBusy = false; if (tab === 'villages') render();
 }
 function villView() {
   if (!vill && !villBusy && !villErr) loadVill();
   if (!vill) return `<p class="${villErr ? 'bad' : 'hint'}">${esc(villErr || '불러오는 중…')}</p>${villErr ? '<button id="vfresh">다시 받기</button>' : ''}`;
-  const n = x => Number(x || 0).toLocaleString('ko-KR'), real = vill.filter(r => !r.dummy).length, dum = vill.length - real;
+  const n = x => Number(x || 0).toLocaleString('ko-KR'), real = vill.filter(r => !r.op).length;
   const key = { val: r => r.val, gold: r => r.gold, at: r => r.at, hall: r => (r.hall || 0) * 100 + (r.dh || 0), dh: r => (r.dh || 0) * 100 + (r.hall || 0), lv: r => r.lv, pt: r => r.pt, cr: r => r.cr ? -r.cr : 0 };
   const on = vill.filter(r => r.on).length;
   const odd = r => (r.odd || []).length > 0, oddN = vill.filter(odd).length;   // 1.0.3 이상한 마을 (서버 social.js oddOf)
   const dvN = vill.filter(r => r.sameDv > 1).length;   // 1.0.4 같은 폰으로 들어온 마을 (하트 몰아주기 ③)
-  const rs = vill.filter(r => vf === 'all' || (vf === 'odd' ? odd(r) : vf === 'dv' ? r.sameDv > 1 : vf === 'on' ? r.on : (vf === 'real') === !r.dummy)).sort((a, b) => (key[vs](b) || 0) - (key[vs](a) || 0));
+  const rs = vill.filter(r => vf === 'all' || (vf === 'odd' ? odd(r) : vf === 'dv' ? r.sameDv > 1 : vf === 'on' ? r.on : vf === 'real' && !r.op)).sort((a, b) => (key[vs](b) || 0) - (key[vs](a) || 0));
   // 1.0.4 나쁜 일·연애 횟수 (게임 checkin ev — 마을마다 쌓인 합)
   const EVL = { suitor: '손님이 반함', suitor_join: '반한 손님 영입', move_in: '살고 싶어요 영입', bus_crush: '버스 손님 설렘', playboy: '바람둥이 들통', strike: '파업', quarrel: '다툼', heat_faint: '폭염 쓰러짐', bad_guest: '민박 나쁜 손님', sick_cold: '감기', sick_stomach: '배탈', sick_ache: '몸살', sick_pneumon: '폐렴', sick_cancer: '큰 병(요양)' };
   const evSum = {}; for (const r of vill) if (r.ev && !r.dummy) for (const k in r.ev) evSum[k] = (evSum[k] || 0) + Number(r.ev[k] || 0);
@@ -428,10 +428,21 @@ function villView() {
   const ago = t => { if (!t) return '—'; const m = Math.floor((Date.now() - t) / 6e4); return m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : Math.floor(m / 1440) + '일 전'; };
   // 1.0.2 플레이 시간 기록: '12시간 · 가입 5일 · 3장' + 작게 '켠 횟수 · 접속한 날'
   const play = r => { if (r.dummy || !r.pt) return '—'; const h = r.pt / 3600, d = r.cr ? Math.floor((Date.now() / 1000 - r.cr) / 86400) : -1;
-    return `${h < 10 ? h.toFixed(1) : Math.round(h)}시간${d >= 0 ? ' · 가입 ' + d + '일' : ''}${r.ch ? ' · ' + r.ch + '장' : ''}<br><small class="hint">${n(r.sn)}번 켬 · ${n(r.ad)}일 접속</small>`; };
+    return `${h < 10 ? h.toFixed(1) : Math.round(h)}시간${d >= 0 ? ' · 가입 ' + d + '일' : ''}${r.ch ? ' · ' + r.ch + '장' : ''}<br><small class="hint">${n(r.sn)}번 켬 · ${n(r.ad)}일 접속${r.fm ? ' · 농지 ' + esc(r.fm).replace(/\/0\b/g, '/없음') : ''}</small>${chap(r)}`; };   // 1.0.4 농지 수/상한
+  // 1.0.4 장마다 머문 시간: '5장 6.1시간·1.2일 · 6장(하는 중) 3.0시간·0.5일'
+  const chap = r => {
+    if (!r.cl) return '';
+    const done = r.cl.split(';').map(x => x.split(',').map(Number)).filter(x => x.length === 3 && x[0] > 0).sort((a, b) => a[0] - b[0]);
+    if (!done.length) return '';
+    const hd = (s, a) => `${(s / 3600).toFixed(1)}시간·${(a / 86400).toFixed(1)}일`;
+    const out = []; let ps = 0, pa = 0;
+    for (const [c, age, pt] of done) { out.push(`${c}장 ${hd(Math.max(0, pt - ps), Math.max(0, age - pa))}`); ps = pt; pa = age; }
+    if (r.ch > done[done.length - 1][0] && r.pt && r.cr) out.push(`<b>${r.ch}장(하는 중) ${hd(Math.max(0, r.pt - ps), Math.max(0, Date.now() / 1000 - r.cr - pa))}</b>`);
+    return `<br><small class="hint">${out.slice(-4).join(' · ')}</small>`;
+  };
   const fb = (k, l) => `<button data-vf="${k}" aria-pressed="${vf === k}">${l}</button>`, sb = (k, l) => `<button data-vs="${k}" aria-pressed="${vs === k}">${l}</button>`;
-  return `<p class="hint"><span class="dot on"></span> 지금 플레이 중 ${on}곳 · <span class="dot"></span> 아님 (2분 30초 안에 게임을 하고 있었으면 초록) · 실제 ${real}곳 (최근에 접속한 순서로 최대 200곳) · 더미 ${dum}곳 (앱 안에 든 마을, 둘러보기·금주의 일꾼에 섞임). 골드·버전은 1.0.1부터, 플레이 시간은 1.0.2부터 접속하면 채워져요 (30분에 한 번 · 예전 마을의 '가입'은 1.0.2로 처음 들어간 날부터).</p>
-    ${evLine}<div class="vbar"><span class="seg">${fb('all', '모두')}${fb('on', '플레이 중')}${fb('real', '실제만')}${fb('dummy', '더미만')}${fb('odd', `⚠ 이상한 마을 ${oddN}`)}${fb('dv', `📱 같은 폰 ${dvN}`)}</span> <span class="seg">${sb('val', '마을 가치')}${sb('gold', '골드')}${sb('hall', '평원 회관')}${sb('dh', '사막 회관')}${sb('lv', '레벨')}${sb('pt', '플레이 시간')}${sb('cr', '오래된 마을')}${sb('at', '최근 접속')}</span> <button id="vfresh" class="lk" ${villBusy ? 'disabled' : ''}>${villBusy ? '받는 중…' : '다시 받기'}</button> <small class="hint">${villAt ? '받은 시각 ' + hm(villAt) : ''}</small></div>
+  return `<p class="hint"><span class="dot on"></span> 지금 플레이 중 ${on}곳 · <span class="dot"></span> 아님 (2분 30초 안에 게임을 하고 있었으면 초록) · 플레이어 ${real}곳 (운영자 빼고 · 최근에 접속한 순서로 최대 200곳). 골드·버전은 1.0.1부터, 플레이 시간은 1.0.2부터 접속하면 채워져요 (30분에 한 번 · 예전 마을의 '가입'은 1.0.2로 처음 들어간 날부터).</p>
+    ${evLine}<div class="vbar"><span class="seg">${fb('all', '모두')}${fb('on', '플레이 중')}${fb('real', '운영자 빼고')}${fb('odd', `⚠ 이상한 마을 ${oddN}`)}${fb('dv', `📱 같은 폰 ${dvN}`)}</span> <span class="seg">${sb('val', '마을 가치')}${sb('gold', '골드')}${sb('hall', '평원 회관')}${sb('dh', '사막 회관')}${sb('lv', '레벨')}${sb('pt', '플레이 시간')}${sb('cr', '오래된 마을')}${sb('at', '최근 접속')}</span> <button id="vfresh" class="lk" ${villBusy ? 'disabled' : ''}>${villBusy ? '받는 중…' : '다시 받기'}</button> <small class="hint">${villAt ? '받은 시각 ' + hm(villAt) : ''}</small></div>
     <div class="tw"><table class="vt"><thead><tr><th class="sn">마을</th><th>구분</th><th>마을 가치</th><th>평원 회관</th><th>사막 회관</th><th>레벨</th><th>골드</th><th>플레이</th><th>마지막 접속</th><th>앱 버전</th></tr></thead><tbody>${rs.map(r => `<tr><th class="sn">${r.dummy ? '' : `<span class="dot${r.on ? ' on' : ''}" title="${r.on ? '지금 플레이 중' : '플레이 중 아님'}"></span>`}<b>${esc(r.code)}</b>${odd(r) ? `<br><small class="bad">⚠ ${r.odd.map(x => esc(x.why) + (x.hard ? ' (순위에서 뺌)' : '')).join('<br>⚠ ')}</small>` : ''}${r.dummy ? '' : `<small><button class="lk" data-pfind="${esc(r.id)}">자세히</button> <button class="lk" data-tester="${esc(r.id)}" data-tname="${esc(r.code)}">${(st.settings.testers || []).some(x => x.id === r.id) ? '테스터 ✔' : '테스터로'}</button></small>`}${r.sameDv > 1 ? `<br><small class="bad">📱 같은 폰 마을 ${r.sameDv}곳 (서로 준 하트는 안 셈)</small>` : ''}${evOf(r) ? `<br><small class="hint">${evOf(r)}</small>` : ''}</th><td>${kind(r)}</td><td>${n(r.val)}G</td><td>${r.hall || 0}단계</td><td>${r.dh ? r.dh + '단계' : '—'}</td><td>Lv ${r.lv || 0}</td><td>${r.gold >= 0 ? n(r.gold) + 'G' : '—'}</td><td>${play(r)}</td><td>${r.dummy ? '—' : ago(r.at)}</td><td>${esc(r.ver || '—')}</td></tr>`).join('')}</tbody></table></div>` + refTable();
 }
 async function findPlayer() {
