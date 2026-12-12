@@ -175,7 +175,9 @@ const pick = (a, i, k, l, o) => `<label>${l}<select data-a="${a}" data-i="${i}" 
 // 그림 고르기: 실제 그림 버튼 (선택한 것은 테두리)
 const pics = (a, i) => `<div class="w"><span>그림</span><div class="pics">${Object.entries(NEWS_ICONS).map(([v, n]) => { const on = (st[a][i].icon || '') === v; return `<button type="button" class="pic${on ? ' on' : ''}" data-pic="${v}" data-a="${a}" data-i="${i}" aria-pressed="${on}" title="${n}">${v ? `<img src="news_${v}.png" alt="">` : '<b>기본</b>'}<small>${n}</small></button>`; }).join('')}</div></div>`;
 const newsBox = (a, i) => `<fieldset><legend>로비 [매직가든 소식] 창</legend>${a === 'events' ? inp(a, i, 'desc', '소개 (80자, 비우면 자동)', 'text', 'maxlength="80"') : ''}${pics(a, i)}${pick(a, i, 'btn', '버튼', NEWS_BTNS)}</fieldset>`;
-const inp = (a, i, k, l, t = 'text', x = '') => `<label ${t === 'area' ? 'class="w"' : ''}>${l}${t === 'area' ? `<textarea data-a="${a}" data-i="${i}" data-f="${k}" ${x}>${esc(st[a][i][k])}</textarea>` : `<input type="${t}" data-a="${a}" data-i="${i}" data-f="${k}" value="${esc(st[a][i][k])}" ${x}>`}</label>`;
+// 1.0.4 글자 수 칸 (maxlength가 있는 칸: '지금/최대' · 이벤트 제목은 게임에 예쁘게 14자)
+const cnt = (a, k, v, x) => { const m = /maxlength="(\d+)"/.exec(x); if (!m) return ''; const n = [...String(v ?? '')].length, ok = a === 'events' && k === 'title' ? 14 : 0; return ` <small class="cnt${ok && n > ok ? ' over' : ''}" data-ok="${ok}">${n}/${m[1]}자${ok ? ` (게임에 예쁘게 ${ok}자까지)` : ''}</small>`; };
+const inp = (a, i, k, l, t = 'text', x = '') => `<label ${t === 'area' ? 'class="w"' : ''}>${l}${cnt(a, k, st[a][i][k], x)}${t === 'area' ? `<textarea data-a="${a}" data-i="${i}" data-f="${k}" ${x}>${esc(st[a][i][k])}</textarea>` : `<input type="${t}" data-a="${a}" data-i="${i}" data-f="${k}" value="${esc(st[a][i][k])}" ${x}>`}</label>`;
 // 현황 그래프: 막대를 누르거나 올리면 위 글자가 그날 숫자로 바뀐다
 const span = e => { const f = x => x ? `${+x.slice(5, 7)}/${+x.slice(8, 10)} ${x.slice(11, 16)}` : '?', now = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 16); return `${f(e.from)} ~ ${f(e.until)}${e.from <= now && now < e.until ? ' · 지금 진행 중' : now >= e.until ? ' · 끝남' : ' · 예약됨'}`; };   // v0.18.58 카드 제목 옆 기간
 const md = d => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
@@ -522,7 +524,9 @@ document.addEventListener('input', e => {
   else if (d.w) { st.ww[d.w] = Number(t.value); touch(); if (d.w === 'look') t.parentNode.querySelector('small').textContent = `일 점수 = ${100 - (Number(t.value) || 0) - (Number(st.ww.up) || 0)}`; }
   else if (d.wt) { const v = Number(t.value), T = LiveCore.WW_TIER, def = d.wt in T ? T[d.wt] : 1; if (v === def) delete st.ww.tiers[d.wt]; else st.ww.tiers[d.wt] = v; touch(); }
   else if (d.off) { const o = new Set(st.settings.off); t.checked ? o.add(d.off) : o.delete(d.off); st.settings.off = [...o]; touch(); }
-  else if (d.a) { st[d.a][d.i][d.f] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Number(t.value) : t.value; touch(); }
+  else if (d.a) { st[d.a][d.i][d.f] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Number(t.value) : t.value; touch();
+    const c = t.closest('label')?.querySelector('small.cnt'), mx = t.getAttribute('maxlength');   // 1.0.4 글자 수 바로 고침
+    if (c && mx) { const n = [...t.value].length, ok = Number(c.dataset.ok) || 0; c.textContent = `${n}/${mx}자${ok ? ` (게임에 예쁘게 ${ok}자까지)` : ''}`; c.classList.toggle('over', ok > 0 && n > ok); } }
 });
 document.addEventListener('change', e => {
   const t = e.target, k = t.dataset.k;

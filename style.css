@@ -114,3 +114,6 @@ small.in{display:inline;font-weight:400}
 .pics .pic b{height:32px;line-height:32px;font-size:12px}
 .pics .pic small{font-size:11px;color:#8a5a3a}
 .pics .pic.on{border-color:#d8602c;background:#ffe7c9}
+
+/* 1.0.4 글자 수 */
+.cnt{font-size:12px;opacity:.75;margin-left:4px}.cnt.over{color:#e0603c;opacity:1;font-weight:700}
