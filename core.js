@@ -1,5 +1,7 @@
 // 매직가든 운영실: 바꾼 내용을 검사하고 게임이 읽는 값표로 바꾼다 (가공품 값 식은 MagicGardenBuilder.ApplyProcessedPrices와 같음)
 //  cat = live.py catalog가 만든 값 목록 · st = 운영실에서 바꾼 내용 {values, events, notices, settings}
+// 1.0.4 로비 [매직가든 소식] 창: 소개·그림·버튼 (앱 LobbyNewsPanel이 읽음, 모르는 값은 버림)
+const news = e => { const o = {}, ic = String(e.icon || ''), bt = String(e.btn || ''), ds = String(e.desc || '').trim().slice(0, 80); if (/^(letter|gift|festival|star|heart|coin|gem|book|flags)$/.test(ic)) o.icon = ic; if (bt === 'invite') o.btn = bt; if (ds) o.desc = ds; return o; };
 (function (root) {
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const rint = x => { const f = Math.floor(x), d = x - f; return d > .5 || (d === .5 && f % 2) ? f + 1 : f; };   // Unity RoundToInt와 같게
@@ -175,7 +177,7 @@ function compile(cat, st, version) {
       const curNm = cur === 'gold' ? '골드' : cur === 'gems' ? '보석' : nmOf(cur);
       notes.push(`${nm}경매: ${ai2 === 'boost_ticket' ? '힘내기 30분 이용권' : nmOf(ai2)} ${count}개 · ${winners}명 · ${curNm} ${start.toLocaleString()}부터 ${step.toLocaleString()}씩`);
     }
-    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}));
+    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, news(e), evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}));
   }
   {   // 1.0.3 경매끼리 기간이 겹치면 안 됨 (경매상 NPC는 한 명)
     const ac = events.filter(e => e.auc).sort((x, y) => x.from - y.from);
@@ -227,7 +229,7 @@ function compile(cat, st, version) {
     if (it && !['item', 'crop', 'facility'].some(t => has(B[t], it)) && !cat.rows.some(r => r.t === 'gift' && r.i === it) && it !== 'boost_ticket') errs.push(nm + '없는 아이템이에요: ' + it);   // 1.0.2 사용권·펫 옷도
     if (it && c < 1) errs.push(nm + '아이템 개수를 적어 주세요');
     notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, c && `${it} ${c}개`].filter(Boolean).join(' · ') || '선물 없음'));
-    return { id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000 };
+    return { ...news(n), id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: it, count: c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000 };
   });
   const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events, att: days,
     testMin: s.testMin && testers.length ? s.testMin : '', testers: s.testMin ? testers.map(x => x.id) : [] };
