@@ -170,7 +170,7 @@ function list() {
   $('#list').innerHTML = order.map(t => group(t, part.filter(r => r.t === t))).join('') + (rows.length > show ? `<button id="more">더 보기 (${rows.length - show}개 남음)</button>` : rows.length ? '' : '<p>찾는 것이 없어요.</p>');
 }
 // 1.0.4 로비 [매직가든 소식] 창: 그림·버튼 고르기 (앱 LobbyNewsPanel.IconOf와 같은 이름)
-const NEWS_ICONS = { '': '기본', letter: '편지', gift: '선물', festival: '축제', star: '별', heart: '하트', coin: '골드', gem: '보석', book: '책', flags: '깃발' }, NEWS_BTNS = { '': '없음', invite: '친구 초대하기 (공유)' };
+const NEWS_ICONS = { '': '기본', letter: '편지', gift: '선물', festival: '축제', star: '별', heart: '하트', coin: '골드', gem: '보석', book: '책', flags: '깃발' }, NEWS_BTNS = { '': '없음', invite: '게임 공유하기' };
 const pick = (a, i, k, l, o) => `<label>${l}<select data-a="${a}" data-i="${i}" data-f="${k}">${Object.entries(o).map(([v, n]) => `<option value="${v}" ${(st[a][i][k] || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
 const newsBox = (a, i) => `<fieldset><legend>로비 [매직가든 소식] 창</legend>${a === 'events' ? inp(a, i, 'desc', '소개 (80자, 비우면 자동)', 'text', 'maxlength="80"') : ''}${pick(a, i, 'icon', '그림', NEWS_ICONS)}${pick(a, i, 'btn', '버튼', NEWS_BTNS)}</fieldset>`;
 const inp = (a, i, k, l, t = 'text', x = '') => `<label ${t === 'area' ? 'class="w"' : ''}>${l}${t === 'area' ? `<textarea data-a="${a}" data-i="${i}" data-f="${k}" ${x}>${esc(st[a][i][k])}</textarea>` : `<input type="${t}" data-a="${a}" data-i="${i}" data-f="${k}" value="${esc(st[a][i][k])}" ${x}>`}</label>`;
