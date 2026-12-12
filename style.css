@@ -117,3 +117,14 @@ small.in{display:inline;font-weight:400}
 
 /* 1.0.4 글자 수 */
 .cnt{font-size:12px;opacity:.75;margin-left:4px}.cnt.over{color:#e0603c;opacity:1;font-weight:700}
+
+/* 1.0.4 소식 카드 미리보기 (게임 글꼴·줄 폭) */
+@font-face{font-family:neodgm;src:url(neodgm.ttf) format("truetype");font-display:swap}
+.nprev{font-family:neodgm,monospace;font-size:min(13px,3.3vw);margin-top:6px;overflow-x:auto}
+.pv-card{position:relative;width:calc(26.67em + 44px);background:#fff8e0;border:3px solid #6e4a2c;border-radius:6px;padding:10px 22px 14px;color:#3c281e;box-sizing:border-box}
+.pv-ic{width:3em;height:3em;image-rendering:pixelated;float:left;margin:0 .6em .3em -10px}
+.pv-t{display:block;font-weight:400;font-size:1.24em;line-height:3em;white-space:nowrap;overflow:hidden}
+.pv-b{clear:both;width:26.67em;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;line-height:1.25;padding-top:.3em}
+.pv-b.auto{color:#8a7a66}.pv-g{color:#b0562a}
+.pv-btn{display:flex;align-items:center;gap:.5em;width:fit-content;margin:.7em 0 0 auto;background:#f08c46;color:#fff;border:2px solid #6e3214;border-radius:6px;padding:.4em 1em;text-shadow:2px 2px 0 #6e3214}
+.pv-btn img{width:1.5em;height:1.5em;image-rendering:pixelated}

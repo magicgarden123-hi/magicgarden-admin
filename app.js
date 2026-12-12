@@ -174,7 +174,16 @@ const NEWS_ICONS = { '': '기본', letter: '편지', gift: '선물', festival: '
 const pick = (a, i, k, l, o) => `<label>${l}<select data-a="${a}" data-i="${i}" data-f="${k}">${Object.entries(o).map(([v, n]) => `<option value="${v}" ${(st[a][i][k] || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
 // 그림 고르기: 실제 그림 버튼 (선택한 것은 테두리)
 const pics = (a, i) => `<div class="w"><span>그림</span><div class="pics">${Object.entries(NEWS_ICONS).map(([v, n]) => { const on = (st[a][i].icon || '') === v; return `<button type="button" class="pic${on ? ' on' : ''}" data-pic="${v}" data-a="${a}" data-i="${i}" aria-pressed="${on}" title="${n}">${v ? `<img src="news_${v}.png" alt="">` : '<b>기본</b>'}<small>${n}</small></button>`; }).join('')}</div></div>`;
-const newsBox = (a, i) => `<fieldset><legend>로비 [매직가든 소식] 창</legend>${a === 'events' ? inp(a, i, 'desc', '소개 (200자, 비우면 자동)', 'area', 'maxlength="200"') : ''}${pics(a, i)}${pick(a, i, 'btn', '버튼', NEWS_BTNS)}</fieldset>`;
+const newsBox = (a, i) => `<fieldset><legend>로비 [매직가든 소식] 창</legend>${a === 'events' ? inp(a, i, 'desc', '소개 (200자, 비우면 자동)', 'area', 'maxlength="200"') : ''}${pics(a, i)}${pick(a, i, 'btn', '버튼', NEWS_BTNS)}<div class="w"><span>게임에서 이렇게 보여요 (한 줄 약 26자)</span><div class="nprev" data-prev="${a}:${i}">${prevCard(a, i)}</div></div></fieldset>`;
+// 1.0.4 소식 카드 미리보기 — 게임 카드와 같은 글꼴(neodgm)·같은 줄 폭(글 560 / 글자 21 = 약 26자)
+const prevCard = (a, i) => {
+  const e = st[a][i], ev = a === 'events', gift = !ev && (Number(e.gold) > 0 || Number(e.gems) > 0 || (e.item && Number(e.count) > 0));
+  const ic = e.icon || (ev ? 'festival' : gift ? 'gift' : 'letter');
+  let body = ev ? String(e.desc || '').trim() : String(e.text || '');
+  const auto = ev && !body;
+  const btn = e.btn === 'invite' ? '<div class="pv-btn"><img src="news_share.png" alt="">게임 공유하기</div>' : '';
+  return `<div class="pv-card"><img class="pv-ic" src="news_${ic}.png" alt=""><b class="pv-t">${esc(e.title || (ev ? '이름 없는 이벤트' : '제목 없는 공지'))}</b><div class="pv-b${auto ? ' auto' : ''}">${auto ? '(비워 두면 게임이 효과를 보고 자동으로 적어요)' : esc(body)}${gift ? '<span class="pv-g">\n선물은 마을에 들어가면 우체통에서 받아요</span>' : ''}</div>${btn}</div>`;
+};
 // 1.0.4 글자 수 칸 (maxlength가 있는 칸: '지금/최대' · 이벤트 제목은 게임에 예쁘게 14자)
 const cnt = (a, k, v, x) => { const m = /maxlength="(\d+)"/.exec(x); if (!m) return ''; const n = [...String(v ?? '')].length, ok = a === 'events' && k === 'title' ? 14 : 0; return ` <small class="cnt${ok && n > ok ? ' over' : ''}" data-ok="${ok}">${n}/${m[1]}자${ok ? ` (게임에 예쁘게 ${ok}자까지)` : ''}</small>`; };
 const inp = (a, i, k, l, t = 'text', x = '') => `<label ${t === 'area' || (t === 'text' && /maxlength="([3-9]\d|\d{3})"/.test(x)) ? 'class="w"' : ''}>${l}${cnt(a, k, st[a][i][k], x)}${t === 'area' ? `<textarea data-a="${a}" data-i="${i}" data-f="${k}" ${x}>${esc(st[a][i][k])}</textarea>` : `<input type="${t}" data-a="${a}" data-i="${i}" data-f="${k}" value="${esc(st[a][i][k])}" ${x}>`}</label>`;
@@ -526,7 +535,8 @@ document.addEventListener('input', e => {
   else if (d.off) { const o = new Set(st.settings.off); t.checked ? o.add(d.off) : o.delete(d.off); st.settings.off = [...o]; touch(); }
   else if (d.a) { st[d.a][d.i][d.f] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Number(t.value) : t.value; touch();
     const c = t.closest('label')?.querySelector('small.cnt'), mx = t.getAttribute('maxlength');   // 1.0.4 글자 수 바로 고침
-    if (c && mx) { const n = [...t.value].length, ok = Number(c.dataset.ok) || 0; c.textContent = `${n}/${mx}자${ok ? ` (게임에 예쁘게 ${ok}자까지)` : ''}`; c.classList.toggle('over', ok > 0 && n > ok); } }
+    if (c && mx) { const n = [...t.value].length, ok = Number(c.dataset.ok) || 0; c.textContent = `${n}/${mx}자${ok ? ` (게임에 예쁘게 ${ok}자까지)` : ''}`; c.classList.toggle('over', ok > 0 && n > ok); }
+    const pv = document.querySelector(`.nprev[data-prev="${d.a}:${d.i}"]`); if (pv) pv.innerHTML = prevCard(d.a, d.i); }
 });
 document.addEventListener('change', e => {
   const t = e.target, k = t.dataset.k;
