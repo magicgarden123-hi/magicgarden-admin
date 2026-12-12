@@ -227,8 +227,8 @@ function compile(cat, st, version) {
     if (b <= a) errs.push(nm + '끝나는 때가 시작보다 늦어야 해요');
     if (String(n.title).length > 30 || String(n.text).length > 300) errs.push(nm + '제목 30자 · 글 300자까지예요');
     if (g < 0 || g > 1e7 || m < 0 || m > 1000 || c < 0 || c > 9999) errs.push(nm + '선물은 골드 1,000만 · 보석 1,000 · 아이템 9,999개까지예요');
-    // 1.0.4 아이템 3칸 (item·item2·item3)
-    const its = ['', '2', '3'].map(k => { const i = String(n['item' + k] || '').trim(); return { i, c: i ? int(n['count' + k]) : 0 }; });
+    // 1.0.4 아이템 5칸 (item·item2~5)
+    const its = ['', '2', '3', '4', '5'].map(k => { const i = String(n['item' + k] || '').trim(); return { i, c: i ? int(n['count' + k]) : 0 }; });
     for (const { i, c: ci } of its) {
       if (i && !['item', 'crop', 'facility'].some(t => has(B[t], i)) && !cat.rows.some(r => r.t === 'gift' && r.i === i) && i !== 'boost_ticket') errs.push(nm + '없는 아이템이에요: ' + i);   // 1.0.2 사용권·펫 옷도
       if (i && ci < 1) errs.push(nm + '아이템 개수를 적어 주세요: ' + i);
@@ -236,7 +236,7 @@ function compile(cat, st, version) {
     }
     if (n.push !== false && !String(n.to || '').trim() && a < Date.now() / 1000 - 3600 && b > Date.now() / 1000) notes.push(nm + '보이기 시작이 이미 지나서 폰 알림은 안 가요 (필요하면 맨 위 [지금 알림 보내기])');   // 1.0.4
     notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, ...its.map(x => x.c && `${x.i} ${x.c}개`)].filter(Boolean).join(' · ') || '선물 없음'));
-    return { ...news(n), id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: its[0].i, count: its[0].c, item2: its[1].i, count2: its[1].c, item3: its[2].i, count3: its[2].c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000, push: n.push !== false && !String(n.to || '').trim() };   // 1.0.4 공지도 폰 알림 (한 사람 공지는 X)
+    return { ...news(n), id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: its[0].i, count: its[0].c, item2: its[1].i, count2: its[1].c, item3: its[2].i, count3: its[2].c, item4: its[3].i, count4: its[3].c, item5: its[4].i, count5: its[4].c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000, push: n.push !== false && !String(n.to || '').trim() };   // 1.0.4 공지도 폰 알림 (한 사람 공지는 X)
   });
   const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events, att: days,
     testMin: s.testMin && testers.length ? s.testMin : '', testers: s.testMin ? testers.map(x => x.id) : [] };
