@@ -1,3 +1,5 @@
+// 1.0.4 폰 알림: 서버(push.js)는 매시 정각에, 시작 뒤 125분 안이면 보낸다 → 다음 정각이 그보다 늦으면 안 감
+const late = a => Math.ceil(Date.now() / 3600000) * 3600 - a >= 125 * 60;
 // 매직가든 운영실: 바꾼 내용을 검사하고 게임이 읽는 값표로 바꾼다 (가공품 값 식은 MagicGardenBuilder.ApplyProcessedPrices와 같음)
 //  cat = live.py catalog가 만든 값 목록 · st = 운영실에서 바꾼 내용 {values, events, notices, settings}
 // 1.0.4 로비 [매직가든 소식] 창: 소개·그림·버튼 (앱 LobbyNewsPanel이 읽음, 모르는 값은 버림)
@@ -177,7 +179,7 @@ function compile(cat, st, version) {
       const curNm = cur === 'gold' ? '골드' : cur === 'gems' ? '보석' : nmOf(cur);
       notes.push(`${nm}경매: ${ai2 === 'boost_ticket' ? '힘내기 30분 이용권' : nmOf(ai2)} ${count}개 · ${winners}명 · ${curNm} ${start.toLocaleString()}부터 ${step.toLocaleString()}씩`);
     }
-    if (e.push !== false && a < Date.now() / 1000 - 3600 && b > Date.now() / 1000) notes.push(nm + '시작 시각이 이미 지나서 시작 폰 알림은 안 가요 (필요하면 [공지] 탭 [지금 알림 보내기])');   // 1.0.4 서버는 시작 뒤 70분 안에만 보냄
+    if (e.push !== false && late(a) && b > Date.now() / 1000) notes.push(nm + '시작 시각이 이미 지나서 시작 폰 알림은 안 가요 (필요하면 [공지] 탭 [지금 알림 보내기])');   // 1.0.4 서버는 매시 정각, 시작 뒤 125분 안에만 보냄
     events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, news(e), evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}));
   }
   {   // 1.0.3 경매끼리 기간이 겹치면 안 됨 (경매상 NPC는 한 명)
@@ -234,7 +236,7 @@ function compile(cat, st, version) {
       if (i && ci < 1) errs.push(nm + '아이템 개수를 적어 주세요: ' + i);
       if (ci < 0 || ci > 9999) errs.push(nm + '아이템은 9,999개까지예요');
     }
-    if (n.push !== false && !String(n.to || '').trim() && a < Date.now() / 1000 - 3600 && b > Date.now() / 1000) notes.push(nm + '보이기 시작이 이미 지나서 폰 알림은 안 가요 (필요하면 맨 위 [지금 알림 보내기])');   // 1.0.4
+    if (n.push !== false && !String(n.to || '').trim() && late(a) && b > Date.now() / 1000) notes.push(nm + '보이기 시작이 이미 지나서 폰 알림은 안 가요 (필요하면 맨 위 [지금 알림 보내기])');   // 1.0.4
     notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, ...its.map(x => x.c && `${x.i} ${x.c}개`)].filter(Boolean).join(' · ') || '선물 없음'));
     return { ...news(n), id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: its[0].i, count: its[0].c, item2: its[1].i, count2: its[1].c, item3: its[2].i, count3: its[2].c, item4: its[3].i, count4: its[3].c, item5: its[4].i, count5: its[4].c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000, push: n.push !== false && !String(n.to || '').trim() };   // 1.0.4 공지도 폰 알림 (한 사람 공지는 X)
   });
