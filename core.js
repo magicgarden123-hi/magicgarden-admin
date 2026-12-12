@@ -1,7 +1,7 @@
 // 매직가든 운영실: 바꾼 내용을 검사하고 게임이 읽는 값표로 바꾼다 (가공품 값 식은 MagicGardenBuilder.ApplyProcessedPrices와 같음)
 //  cat = live.py catalog가 만든 값 목록 · st = 운영실에서 바꾼 내용 {values, events, notices, settings}
 // 1.0.4 로비 [매직가든 소식] 창: 소개·그림·버튼 (앱 LobbyNewsPanel이 읽음, 모르는 값은 버림)
-const news = e => { const o = {}, ic = String(e.icon || ''), bt = String(e.btn || ''), ds = String(e.desc || '').trim().slice(0, 80); if (/^(letter|gift|festival|star|heart|coin|gem|book|flags)$/.test(ic)) o.icon = ic; if (bt === 'invite') o.btn = bt; if (ds) o.desc = ds; return o; };
+const news = e => { const o = {}, ic = String(e.icon || ''), bt = String(e.btn || ''), ds = String(e.desc || '').trim().slice(0, 200); if (/^(letter|gift|festival|star|heart|coin|gem|book|flags)$/.test(ic)) o.icon = ic; if (bt === 'invite') o.btn = bt; if (ds) o.desc = ds; return o; };
 (function (root) {
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const rint = x => { const f = Math.floor(x), d = x - f; return d > .5 || (d === .5 && f % 2) ? f + 1 : f; };   // Unity RoundToInt와 같게
