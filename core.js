@@ -175,7 +175,7 @@ function compile(cat, st, version) {
       const curNm = cur === 'gold' ? '골드' : cur === 'gems' ? '보석' : nmOf(cur);
       notes.push(`${nm}경매: ${ai2 === 'boost_ticket' ? '힘내기 30분 이용권' : nmOf(ai2)} ${count}개 · ${winners}명 · ${curNm} ${start.toLocaleString()}부터 ${step.toLocaleString()}씩`);
     }
-    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d) }, evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}));
+    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}));
   }
   {   // 1.0.3 경매끼리 기간이 겹치면 안 됨 (경매상 NPC는 한 명)
     const ac = events.filter(e => e.auc).sort((x, y) => x.from - y.from);
@@ -231,7 +231,15 @@ function compile(cat, st, version) {
   });
   const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events, att: days,
     testMin: s.testMin && testers.length ? s.testMin : '', testers: s.testMin ? testers.map(x => x.id) : [] };
-  return { sheet, att, notices, ww, errs, warns, notes };
+  // 1.0.4 친구 추천 (서버 social.js refRules가 읽음)
+  const R = st.ref || {}, rn = (k, d) => R[k] === undefined || R[k] === '' ? d : Number(R[k]);
+  const ref = { from: rn('from', 30), to: rn('to', 10), max: rn('max', 10), hall: rn('hall', 3), off: !!R.off };
+  if (![ref.from, ref.to].every(x => x >= 0 && x <= 300 && x === Math.floor(x))) errs.push('친구 추천: 보석은 0~300 정수예요');
+  if (!(ref.max >= 0 && ref.max <= 100 && ref.max === Math.floor(ref.max))) errs.push('친구 추천: 최대 횟수는 0~100이에요');
+  if (!(ref.hall >= 1 && ref.hall <= 9 && ref.hall === Math.floor(ref.hall))) errs.push('친구 추천: 회관 단계는 1~9예요');
+  if (ref.from !== 30 || ref.to !== 10 || ref.max !== 10 || ref.hall !== 3) notes.push(`친구 추천: 추천한 사람 보석 ${ref.from} · 새 사람 ${ref.to} · 최대 ${ref.max}번 · 평원 회관 ${ref.hall}단계`);
+  if (ref.off) warns.push('친구 추천 받기가 닫혀 있어요');
+  return { sheet, att, notices, ww, ref, errs, warns, notes };
 }
 root.LiveCore = { compile, WW_TIER };
 })(typeof module === 'object' && module.exports ? module.exports : window);
