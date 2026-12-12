@@ -170,9 +170,11 @@ function list() {
   $('#list').innerHTML = order.map(t => group(t, part.filter(r => r.t === t))).join('') + (rows.length > show ? `<button id="more">더 보기 (${rows.length - show}개 남음)</button>` : rows.length ? '' : '<p>찾는 것이 없어요.</p>');
 }
 // 1.0.4 로비 [매직가든 소식] 창: 그림·버튼 고르기 (앱 LobbyNewsPanel.IconOf와 같은 이름)
-const NEWS_ICONS = { '': '기본', letter: '편지', gift: '선물', festival: '축제', star: '별', heart: '하트', coin: '골드', gem: '보석', book: '책', flags: '깃발' }, NEWS_BTNS = { '': '없음', invite: '게임 공유하기' };
+const NEWS_ICONS = { '': '기본', letter: '편지', gift: '선물', festival: '축제', star: '별', heart: '하트', coin: '골드', gem: '보석', book: '책' }, NEWS_BTNS = { '': '없음', invite: '게임 공유하기' };
 const pick = (a, i, k, l, o) => `<label>${l}<select data-a="${a}" data-i="${i}" data-f="${k}">${Object.entries(o).map(([v, n]) => `<option value="${v}" ${(st[a][i][k] || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
-const newsBox = (a, i) => `<fieldset><legend>로비 [매직가든 소식] 창</legend>${a === 'events' ? inp(a, i, 'desc', '소개 (80자, 비우면 자동)', 'text', 'maxlength="80"') : ''}${pick(a, i, 'icon', '그림', NEWS_ICONS)}${pick(a, i, 'btn', '버튼', NEWS_BTNS)}</fieldset>`;
+// 그림 고르기: 실제 그림 버튼 (선택한 것은 테두리)
+const pics = (a, i) => `<div class="w"><span>그림</span><div class="pics">${Object.entries(NEWS_ICONS).map(([v, n]) => { const on = (st[a][i].icon || '') === v; return `<button type="button" class="pic${on ? ' on' : ''}" data-pic="${v}" data-a="${a}" data-i="${i}" aria-pressed="${on}" title="${n}">${v ? `<img src="news_${v}.png" alt="">` : '<b>기본</b>'}<small>${n}</small></button>`; }).join('')}</div></div>`;
+const newsBox = (a, i) => `<fieldset><legend>로비 [매직가든 소식] 창</legend>${a === 'events' ? inp(a, i, 'desc', '소개 (80자, 비우면 자동)', 'text', 'maxlength="80"') : ''}${pics(a, i)}${pick(a, i, 'btn', '버튼', NEWS_BTNS)}</fieldset>`;
 const inp = (a, i, k, l, t = 'text', x = '') => `<label ${t === 'area' ? 'class="w"' : ''}>${l}${t === 'area' ? `<textarea data-a="${a}" data-i="${i}" data-f="${k}" ${x}>${esc(st[a][i][k])}</textarea>` : `<input type="${t}" data-a="${a}" data-i="${i}" data-f="${k}" value="${esc(st[a][i][k])}" ${x}>`}</label>`;
 // 현황 그래프: 막대를 누르거나 올리면 위 글자가 그날 숫자로 바뀐다
 const span = e => { const f = x => x ? `${+x.slice(5, 7)}/${+x.slice(8, 10)} ${x.slice(11, 16)}` : '?', now = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 16); return `${f(e.from)} ~ ${f(e.until)}${e.from <= now && now < e.until ? ' · 지금 진행 중' : now >= e.until ? ' · 끝남' : ' · 예약됨'}`; };   // v0.18.58 카드 제목 옆 기간
@@ -563,6 +565,7 @@ document.addEventListener('click', async e => {
   else if (d.shot) { const s = await shot(d.shot); if (!s) return; const g = $('#dlg'), m = new Image(); m.src = s; m.alt = '제보 화면'; g.className = 'pic'; g.replaceChildren(m); g.showModal(); }
   else if (d.done) { done.has(d.done) ? done.delete(d.done) : done.add(d.done); render(); call('admin', { action: 'done', json: J([...done]) }).catch(fail); }
   else if (t.id === 'find') findPlayer();   // v0.18.55
+  else if (d.pic !== undefined && d.a) { st[d.a][d.i].icon = d.pic; touch(); render(); }   // 1.0.4 소식 창 그림
   else if (t.id === 'loadpre') { if (srv.pre && srv.pre.state && confirm('[나에게만 먼저]에 저장한 내용으로 바꿀까요? (지금 고치던 것은 사라져요)')) { st = fill(copy(srv.pre.state)); touch(); render(); } }   // 1.0.4 다른 기기에서 써 둔 것 이어서
   else if (t.id === 'trfresh') { testersL = null; testersErr = ''; render(); }
   else if (t.id === 'tcopy') { try { await navigator.clipboard.writeText(testersL.map(x => x.e).join(', ')); t.textContent = '복사했어요'; } catch (er) { alert('복사하지 못했어요'); } }
