@@ -170,7 +170,7 @@ function list() {
   $('#list').innerHTML = order.map(t => group(t, part.filter(r => r.t === t))).join('') + (rows.length > show ? `<button id="more">더 보기 (${rows.length - show}개 남음)</button>` : rows.length ? '' : '<p>찾는 것이 없어요.</p>');
 }
 // 1.0.4 로비 [매직가든 소식] 창: 그림·버튼 고르기 (앱 LobbyNewsPanel.IconOf와 같은 이름)
-const NEWS_ICONS = { '': '기본', letter: '편지', gift: '선물', festival: '축제', star: '별', heart: '하트', coin: '골드', gem: '보석', book: '책' }, NEWS_BTNS = { '': '없음', invite: '게임 공유하기' };
+const NEWS_ICONS = { '': '기본', letter: '편지', gift: '선물', festival: '축제', star: '별', heart: '하트', coin: '골드', gem: '보석', book: '책', fireworks: '축하' }, NEWS_BTNS = { '': '없음', invite: '게임 공유하기' };
 const pick = (a, i, k, l, o) => `<label>${l}<select data-a="${a}" data-i="${i}" data-f="${k}">${Object.entries(o).map(([v, n]) => `<option value="${v}" ${(st[a][i][k] || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
 // 그림 고르기: 실제 그림 버튼 (선택한 것은 테두리)
 const pics = (a, i) => `<div class="w"><span>그림</span><div class="pics">${Object.entries(NEWS_ICONS).map(([v, n]) => { const on = (st[a][i].icon || '') === v; return `<button type="button" class="pic${on ? ' on' : ''}" data-pic="${v}" data-a="${a}" data-i="${i}" aria-pressed="${on}" title="${n}">${v ? `<img src="news_${v}.png" alt="">` : '<b>기본</b>'}<small>${n}</small></button>`; }).join('')}</div></div>`;
