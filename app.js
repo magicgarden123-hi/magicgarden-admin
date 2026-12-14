@@ -7,7 +7,7 @@ const TABS = { dash: '대시보드', reports: '제보', players: '플레이어',
 const ICON = { dash: '📊', reports: '📮', players: '👤', villages: '🏘', values: '🔧', events: '🎉', notices: '📢', settings: '🛠', balance: '📈', testers: '🙋' }, PHONE = ['dash', 'reports', 'values', 'notices'];   // 12/9 폰 아래 탭 4개 + 더보기
 let found = null, findMsg = '', loadedAt = 0, tests = null, testBusy = false, togs = [], aucs = [];
 let vill = null, villBusy = false, villErr = '', villAt = 0, vf = 'all', vs = 'val';   // 1.0.1 [마을] 탭 (social.js admin_villages)   // v0.18.55 [플레이어] 찾은 사람 · 12/9 화면 새로 받은 시각
-const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [], testMin: '', testers: [] }, ww: { look: 45, up: 10, cap: 10000, outer: 20, tiers: {} }, att: {}, ref: { from: 30, to: 10, max: 10, hall: 3, off: false } });
+const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [], testMin: '', testers: [] }, ww: { look: 45, up: 10, cap: 10000, outer: 20, tiers: {} }, att: {}, ref: { from: 30, to: 10, max: 10, hall: 3, off: false, toItem: '', toCount: 0, fromItem: '', fromCount: 0 } });
 const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } }, att: { ...e.att, ...(o.att || {}) }, ref: { ...e.ref, ...(o.ref || {}) } }; };
 const copy = o => JSON.parse(J(o)), when = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const day = d => new Date(Date.now() + d * 864e5 + 9 * 36e5).toISOString().slice(0, 10) + 'T00:00';
@@ -348,7 +348,9 @@ const views = {
 // 1.0.4 친구 추천 보상 (점검 탭 아래, 서버 social.js가 읽음)
 function refView() {
   const r = st.ref, num = (k, l, h) => `<label>${l}<input type="number" inputmode="numeric" data-rf="${k}" value="${esc(r[k])}"><small>${h}</small></label>`;
-  return `<h2>친구 추천</h2><p class="hint">새 마을을 만들 때 추천한 마을을 넣으면, 새 사람이 평원 회관 단계에 닿을 때 둘 다 보석을 받아요. 같은 폰·전에 마을을 만든 계정은 막혀요. 기록은 [마을] 탭 아래.</p><div class="form">${num('from', '추천한 사람 보석', '0~300')}${num('to', '새 사람 보석', '0~300')}${num('max', '한 사람이 받는 최대 횟수', '0~100')}${num('hall', '보상 받는 평원 회관 단계', '1~9')}<label class="ck"><input type="checkbox" data-rf="off" ${r.off ? 'checked' : ''}>추천 받기 잠시 닫기</label></div>`;
+  const it = (k, l) => `<label>${l}<input type="text" list="refitems" data-rf="${k}" value="${esc(r[k] || '')}"><small>비우면 없음 · 이름으로 찾기</small></label>`;
+  const dl = `<datalist id="refitems">${cat.rows.filter(x => ['item', 'crop', 'facility', 'gift'].includes(x.t)).map(x => `<option value="${esc(x.i)}">${esc(x.n)}</option>`).join('')}<option value="boost_ticket">힘내기 30분 이용권</option></datalist>`;
+  return `<h2>친구 추천</h2><p class="hint">새 마을을 만들 때 추천한 마을을 넣으면, 새 사람이 평원 회관 단계에 닿을 때 둘 다 보석을 받아요. 아이템은 우체통으로 가요. 같은 폰·전에 마을을 만든 계정은 막혀요. 기록은 [마을] 탭 아래.</p>${dl}<div class="form">${num('from', '추천한 사람 보석', '0~300')}${num('to', '새 사람 보석', '0~300')}${it('fromItem', '추천한 사람 아이템')}${num('fromCount', '개수', '0~99')}${it('toItem', '새 사람 아이템')}${num('toCount', '개수', '0~99')}${num('max', '한 사람이 받는 최대 횟수', '0~100')}${num('hall', '보상 받는 평원 회관 단계', '1~9')}<label class="ck"><input type="checkbox" data-rf="off" ${r.off ? 'checked' : ''}>추천 받기 잠시 닫기</label></div>`;
 }
 // v0.18.54 금주의 일꾼 기준 (점검 탭 아래) — 적용하면 이번 주 순위부터 바뀜
 function wwView() {
@@ -548,7 +550,7 @@ document.addEventListener('input', e => {
   if (t.id === 'q') { q = t.value; show = 60; list(); }
   else if (d.s) { st.settings[d.s] = t.type === 'checkbox' ? t.checked : t.value.trim(); touch(); }
   else if (d.att) { const [i, f] = d.att.split('.'), ds = attDays(); ds[+i][f] = f === 'item' ? t.value.trim() : t.value === '' ? null : Number(t.value); st.att = { days: ds }; touch(); }
-  else if (d.rf) { st.ref[d.rf] = d.rf === 'off' ? t.checked : t.value === '' ? '' : Number(t.value); touch(); }   // 비우면 기본값
+  else if (d.rf) { st.ref[d.rf] = d.rf === 'off' ? t.checked : d.rf === 'toItem' || d.rf === 'fromItem' ? t.value.trim() : t.value === '' ? '' : Number(t.value); touch(); }   // 비우면 기본값 · 1.0.7 아이템
   else if (d.w) { st.ww[d.w] = Number(t.value); touch(); if (d.w === 'look') t.parentNode.querySelector('small').textContent = `일 점수 = ${100 - (Number(t.value) || 0) - (Number(st.ww.up) || 0)}`; }
   else if (d.wt) { const v = Number(t.value), T = LiveCore.WW_TIER, def = d.wt in T ? T[d.wt] : 1; if (v === def) delete st.ww.tiers[d.wt]; else st.ww.tiers[d.wt] = v; touch(); }
   else if (d.off) { const o = new Set(st.settings.off); t.checked ? o.add(d.off) : o.delete(d.off); st.settings.off = [...o]; touch(); }

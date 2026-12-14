@@ -244,7 +244,16 @@ function compile(cat, st, version) {
     testMin: s.testMin && testers.length ? s.testMin : '', testers: s.testMin ? testers.map(x => x.id) : [] };
   // 1.0.4 친구 추천 (서버 social.js refRules가 읽음)
   const R = st.ref || {}, rn = (k, d) => R[k] === undefined || R[k] === '' ? d : Number(R[k]);
-  const ref = { from: rn('from', 30), to: rn('to', 10), max: rn('max', 10), hall: rn('hall', 3), off: !!R.off };
+  const ref = { from: rn('from', 30), to: rn('to', 10), max: rn('max', 10), hall: rn('hall', 3), off: !!R.off,
+    toItem: String(R.toItem || '').trim(), toCount: rn('toCount', 0), fromItem: String(R.fromItem || '').trim(), fromCount: rn('fromCount', 0) };   // 1.0.7 아이템
+  const known = new Set(cat.rows.map(x => x.i).concat(['boost_ticket']));
+  for (const [k, c, l] of [['toItem', 'toCount', '새 사람'], ['fromItem', 'fromCount', '추천한 사람']]) {
+    if (ref[k] && !known.has(ref[k])) errs.push(`친구 추천: ${l} 아이템 '${ref[k]}'을 찾지 못했어요`);
+    if (!(ref[c] >= 0 && ref[c] <= 99 && ref[c] === Math.floor(ref[c]))) errs.push(`친구 추천: ${l} 아이템 개수는 0~99예요`);
+    if (ref[k] && !ref[c]) errs.push(`친구 추천: ${l} 아이템 개수를 적어 주세요`);
+    if (!ref[k]) ref[c] = 0;
+  }
+  if (ref.toItem || ref.fromItem) notes.push(`친구 추천 아이템: 새 사람 ${ref.toItem ? ref.toItem + ' ' + ref.toCount + '개' : '없음'} · 추천한 사람 ${ref.fromItem ? ref.fromItem + ' ' + ref.fromCount + '개' : '없음'}`);
   if (![ref.from, ref.to].every(x => x >= 0 && x <= 300 && x === Math.floor(x))) errs.push('친구 추천: 보석은 0~300 정수예요');
   if (!(ref.max >= 0 && ref.max <= 100 && ref.max === Math.floor(ref.max))) errs.push('친구 추천: 최대 횟수는 0~100이에요');
   if (!(ref.hall >= 1 && ref.hall <= 9 && ref.hall === Math.floor(ref.hall))) errs.push('친구 추천: 회관 단계는 1~9예요');
