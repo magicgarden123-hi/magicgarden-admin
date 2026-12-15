@@ -454,7 +454,7 @@ function testView() {
   if (!testersL && !testersBusy && !testersErr) loadTesters();
   if (!testersL) return `<p class="${testersErr ? 'bad' : 'hint'}">${esc(testersErr || '불러오는 중…')}</p><button id="trfresh">다시 받기</button>`;
   const rows = testersL.slice().sort((a, b) => a.at - b.at).map(x => `<tr><td>${esc(x.e)}</td><td>${esc(x.c) || '-'}</td><td>${x.at ? when(x.at) : ''}</td><td><button class="lk" data-tdone="${esc(x.e)}">넣음</button></td></tr>`).join('');
-  return `<h2>테스터 신청 ${testersL.length}명</h2><p class="hint">초대 페이지에서 안드로이드 사용자가 신청한 이메일이에요. 플레이 콘솔 비공개 테스트 명단에 넣은 뒤 [넣음]을 누르면 목록에서 지워져요.</p>
+  return `<h2>테스터 신청 ${testersL.length}명</h2><p class="hint">초대 페이지에서 안드로이드 사용자가 신청한 이메일이에요. 플레이 콘솔 비공개 테스트 명단에 넣은 뒤 [넣음] → [콘솔에 넣었어요]를 누르면 목록에서 지워져요 (지운 건 되살릴 수 없어요).</p>
   <div class="bar"><button id="tcopy" ${testersL.length ? '' : 'disabled'}>이메일 모두 복사</button> <button id="trfresh" class="lk">다시 받기</button></div>
   ${testersL.length ? `<div class="tw"><table class="vt"><thead><tr><th>이메일</th><th>추천 코드</th><th>신청 시각</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>새 신청이 없어요.</p>'}`;
 }
@@ -606,6 +606,7 @@ document.addEventListener('click', async e => {
   else if (d.bopen) { balOpen = Number(d.bopen); render(); }
   else if (t.id === 'trfresh') { testersL = null; testersErr = ''; render(); }
   else if (t.id === 'tcopy') { try { await navigator.clipboard.writeText(testersL.map(x => x.e).join(', ')); t.textContent = '복사했어요'; } catch (er) { alert('복사하지 못했어요'); } }
+  else if (d.tdone && t.dataset.armed !== '1') { document.querySelectorAll('[data-tdone][data-armed="1"]').forEach(b => { b.dataset.armed = ''; b.textContent = '넣음'; }); t.dataset.armed = '1'; t.textContent = '콘솔에 넣었어요 (지우기)'; }   // 12/16 한 번 눌러 실수로 지우지 않게 (복구 안 됨)
   else if (d.tdone) { t.disabled = true; try { await call('tester', { action: 'done', email: d.tdone }); testersL = testersL.filter(x => x.e !== d.tdone); render(); } catch (er) { alert(er.message); t.disabled = false; } }
   else if (t.id === 'vfresh') { villErr = ''; loadVill(); }   // 1.0.1 [마을]
   else if (d.vf) { vf = d.vf; render(); }
