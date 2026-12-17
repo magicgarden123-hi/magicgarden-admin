@@ -477,12 +477,16 @@ function villView() {
   const EVL = { suitor: '손님이 반함', suitor_join: '반한 손님 영입', move_in: '살고 싶어요 영입', bus_crush: '버스 손님 설렘', playboy: '바람둥이 들통', strike: '파업', quarrel: '다툼', heat_faint: '폭염 쓰러짐', bad_guest: '민박 나쁜 손님', sick_cold: '감기', sick_stomach: '배탈', sick_ache: '몸살', sick_pneumon: '폐렴', sick_cancer: '큰 병(요양)' };
   const evSum = {}; for (const r of vill) if (r.ev && !r.dummy) for (const k in r.ev) evSum[k] = (evSum[k] || 0) + Number(r.ev[k] || 0);
   const evLine = Object.keys(evSum).length ? `<p class="hint"><b>나쁜 일·연애 횟수</b> (1.0.4부터, 마을마다 쌓인 합) · ${Object.keys(evSum).sort((a, b) => evSum[b] - evSum[a]).map(k => `${esc(EVL[k] || k)} ${n(evSum[k])}`).join(' · ')}</p>` : '';
-  const evOf = r => r.ev ? Object.keys(r.ev).filter(k => r.ev[k] > 0).map(k => `${esc(EVL[k] || k)} ${n(r.ev[k])}`).join(' · ') : '';
+  const SPL = { build: '건물', land: '땅', seed: '씨앗', mat: '재료', up: '강화', cloth: '옷', hire: '고용', etc: '그 밖' };   // 1.0.8 7일 지출 종류
+  const spOf = r => r.mo && r.mo.sp ? Object.keys(r.mo.sp).filter(k => r.mo.sp[k] > 0).sort((a, b) => r.mo.sp[b] - r.mo.sp[a]).map(k => `${esc(SPL[k] || k)} ${n(r.mo.sp[k])}`).join(' · ') : '';
+  // 1.0.8 하루 반복 부탁 (하루 20장) — 오늘/어제/들어준 날/20장 다 끝낸 날
+  const rqOf = r => { const a = String(r.rq || '').split('/').map(Number); return a.length === 4 ? `<br>부탁 오늘 ${a[0]} · 어제 ${a[1]} · 다 끝낸 날 ${a[3]}/${a[2]}일` : ''; };
+  const evOf = r => [r.ev ? Object.keys(r.ev).filter(k => r.ev[k] > 0).map(k => `${esc(EVL[k] || k)} ${n(r.ev[k])}`).join(' · ') : '', spOf(r) ? '7일 지출: ' + spOf(r) : ''].filter(Boolean).join('<br>');
   const kind = r => r.dummy ? '<span class="tag">더미</span>' : r.op ? '<span class="tag w">운영자</span>' : r.nb ? '<span class="tag" title="로그인만 하고 마을 이름을 짓기 전에 나감 (영어 이름 = 계정 임시 이름) · 둘러보기·순위엔 안 나와요">마을 만들기 전</span>' : '<span class="tag ok">실제</span>';
   const ago = t => { if (!t) return '—'; const m = Math.floor((Date.now() - t) / 6e4); return m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : Math.floor(m / 1440) + '일 전'; };
   // 1.0.2 플레이 시간 기록: '12시간 · 가입 5일 · 3장' + 작게 '켠 횟수 · 접속한 날'
   const play = r => { if (r.dummy || !r.pt) return '—'; const h = r.pt / 3600, d = r.cr ? Math.floor((Date.now() / 1000 - r.cr) / 86400) : -1;
-    return `${h < 10 ? h.toFixed(1) : Math.round(h)}시간${d >= 0 ? ' · 가입 ' + d + '일' : ''}${r.ch ? ' · ' + r.ch + '장' : ''}<br><small class="hint">${n(r.sn)}번 켬 · ${n(r.ad)}일 접속${r.fm ? ' · 농지 ' + esc(r.fm).replace(/\/0\b/g, '/없음') : ''}</small>${chap(r)}`; };   // 1.0.4 농지 수/상한
+    return `${h < 10 ? h.toFixed(1) : Math.round(h)}시간${d >= 0 ? ' · 가입 ' + d + '일' : ''}${r.ch ? ' · ' + r.ch + '장' : ''}<br><small class="hint">${n(r.sn)}번 켬 · ${n(r.ad)}일 접속${r.fm ? ' · 농지 ' + esc(r.fm).replace(/\/0\b/g, '/없음') : ''}${rqOf(r)}</small>${chap(r)}`; };   // 1.0.4 농지 수/상한
   // 1.0.4 장마다 머문 시간: '5장 6.1시간·1.2일 · 6장(하는 중) 3.0시간·0.5일'
   const chap = r => {
     if (!r.cl) return '';

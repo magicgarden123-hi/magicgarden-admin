@@ -96,7 +96,9 @@ function compile(cat, st, version) {
         if (typeof v !== 'number' || !(signed ? v >= -100 : v >= 0) || v > 2e9) { errs.push(l + (signed ? ': 숫자여야 해요' : ': 0 이상 숫자여야 해요')); continue; }
         if (t === 'config' ? cat.core.types[f] !== 'float' : !['growSeconds', 'buildSeconds', 'seconds'].includes(f) && !(cat.core.floats || []).includes(tf)) v = rint(v);
         if ((t === 'weekly' && f === 'amount' || t === 'ach' && f === 'goal') && v < 1) { errs.push(l + ': 1 이상이어야 해요'); continue; }
-        if (cur > 0 && (v > cur * 10 || v < cur / 10)) warns.push(`${l}: ${cur} → ${v} (10배 넘게 바뀌어요)`);
+        const isBool = (cat.core.bools || []).includes(tf);   // 1.0.8 켜고 끄는 칸 (지역 '곧 열려요')
+        if (isBool && v !== 0 && v !== 1) { errs.push(l + ': 0(꺼짐) 또는 1(켜짐)만 적어 주세요'); continue; }
+        if (!isBool && cur > 0 && (v > cur * 10 || v < cur / 10)) warns.push(`${l}: ${cur} → ${v} (10배 넘게 바뀌어요)`);
       }
       if (same(v, cur)) continue;
       over[key] = v; notes.push(`${l}: ${cut(cur)} → ${cut(v)}`);
