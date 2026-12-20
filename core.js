@@ -6,6 +6,8 @@ const late = a => Math.ceil(Date.now() / 3600000) * 3600 - a >= 125 * 60;
 const news = e => { const o = {}, ic = String(e.icon || ''), bt = String(e.btn || ''), ds = String(e.desc || '').trim().slice(0, 200); if (/^(letter|gift|festival|star|heart|coin|gem|book|flags|fireworks)$/.test(ic)) o.icon = ic; if (bt === 'invite') o.btn = bt; if (ds) o.desc = ds; return o; };
 (function (root) {
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+// 1.0.11 옷 선물: 옷 ID 또는 'cloth:옷ID|이동,작업,체력,운반|최대|남은' (게임 ClothGift.Parse와 같게)
+const clothOk = (cat, i) => { const m = /^(?:cloth:)?([a-z0-9_]+)(?:\|(\d+),(\d+),(\d+),(\d+)(?:\|(\d*)(?:\|(\d*))?)?)?$/.exec(String(i)); return !!m && cat.rows.some(r => r.t === 'cloth' && r.i === m[1]) && [2, 3, 4, 5].every(k => m[k] === undefined || +m[k] <= 5) && (m[6] === undefined || m[6] === '' || +m[6] <= 20); };
 const rint = x => { const f = Math.floor(x), d = x - f; return d > .5 || (d === .5 && f % 2) ? f + 1 : f; };   // Unity RoundToInt와 같게
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // v0.18.54 금주의 일꾼 옷 등급 기본값 (서버 social.js CLOTH_TIER와 같게 · 여기 없는 옷 = 1)
@@ -90,6 +92,15 @@ function compile(cat, st, version) {
       else if (typeof cur === 'string') {
         if (typeof v !== 'string' || v.length > 600 || (!v.trim() && cur)) { errs.push(l + ': 글이 비었거나 너무 길어요'); continue; }
         const tok = x => (x.match(/\{\w*\}/g) || []).sort().join();
+        if (t === 'quest' && f === 'targetId') {   // 1.0.12 납품 물건: 아는 물건 ID만 · 만들 길이 없는 물건이면 알림 (딸기 주스·털목도리처럼 레시피가 빠진 물건)
+          const parts = v.split(',').map(x => x.trim()), made = new Set(cat.core.recipes.map(r => r.o)), was = new Set(cur.split(',').map(x => x.trim().split(':')[0]));
+          const bad = parts.filter(x => { const m = /^([a-z0-9_]+)(?::(\d+))?$/.exec(x); return !m || !(has(B.item || {}, m[1]) || has(B.crop || {}, m[1])) || (m[2] !== undefined && !(+m[2] >= 1 && +m[2] <= 9999)); });
+          if (bad.length || new Set(parts.map(x => x.split(':')[0])).size !== parts.length) { errs.push(`${l}: '${cut(bad[0] || v)}' — 물건ID:개수 를 쉼표로 적어 주세요 (같은 물건 두 번 X · 앱에 있는 물건만)`); continue; }
+          if (cur.includes(',') !== v.includes(',')) { errs.push(l + ': 한 가지 ↔ 여러 가지 납품은 서로 못 바꿔요'); continue; }
+          if (!v.includes(',') && v.includes(':')) { errs.push(l + ": 한 가지 납품은 물건ID만 적고, 개수는 '목표 수' 칸에 적어 주세요"); continue; }
+          if (!has(over, `quest.${i}.brief`) && !has(vals, `quest.${i}.brief`) && has(B.quest[i], 'brief')) warns.push(l + ": '한 줄 안내'와 대사에도 물건 이름이 있으면 같이 바꿔 주세요");
+          for (const x of parts) { const i = x.split(':')[0]; if (!was.has(i) && has(B.item || {}, i) && !made.has(i)) warns.push(`${l}: ${(B.item[i].displayName || i)}은(는) 만드는 레시피가 없어요 — 물고기·가축·광물이 아니면 얻을 길이 없을 수 있어요`); }
+        }
         if (tok(v) !== tok(cur)) { errs.push(l + ': { } 로 된 자리는 그대로 두어야 해요'); continue; }
       } else {
         const tf = t + '.' + f, signed = (cat.core.signed || []).includes(tf);   // v0.18.64 감정 값 등은 음수도
@@ -181,8 +192,24 @@ function compile(cat, st, version) {
       const curNm = cur === 'gold' ? '골드' : cur === 'gems' ? '보석' : nmOf(cur);
       notes.push(`${nm}경매: ${ai2 === 'boost_ticket' ? '힘내기 30분 이용권' : nmOf(ai2)} ${count}개 · ${winners}명 · ${curNm} ${start.toLocaleString()}부터 ${step.toLocaleString()}씩`);
     }
+    // 1.0.11 운영실 퀘스트 (게임 AdminQuest) — 모을 물건을 하나라도 적으면 켜짐
+    let aq = null;
+    const aqParts = [1, 2, 3].map(k => ({ item: String(e['aq' + k + 'Item'] || '').trim(), count: int(e['aq' + k + 'Count']) })).filter(x => x.item);
+    if (aqParts.length) {
+      for (const x of aqParts) {
+        if (!cat.rows.some(r => r.i === x.item && ['item', 'crop'].includes(r.t))) errs.push(nm + '운영실 퀘스트: 모을 물건을 목록에서 골라 주세요: ' + x.item);
+        if (x.count < 1 || x.count > 9999) errs.push(nm + '운영실 퀘스트: 개수는 1~9,999개예요: ' + x.item);
+      }
+      const ag = int(e.aqGold), am = int(e.aqGems), ai3 = String(e.aqItem || '').trim(), ac3 = ai3 ? int(e.aqCount) : 0;
+      if (ag < 0 || ag > 1e7 || am < 0 || am > 300 || ac3 < 0 || ac3 > 9999) errs.push(nm + '운영실 퀘스트: 골드 1,000만 · 보석 300 · 아이템 9,999개까지예요');
+      if (ai3 && !(cat.rows.some(r => r.i === ai3) || ai3 === 'boost_ticket' || clothOk(cat, ai3))) errs.push(nm + '운영실 퀘스트: 없는 보상 아이템이에요: ' + ai3);
+      if (ai3 && ac3 < 1) errs.push(nm + '운영실 퀘스트: 보상 아이템 개수를 적어 주세요');
+      if (!ag && !am && !ac3) errs.push(nm + '운영실 퀘스트: 보상을 하나 이상 적어 주세요');
+      aq = { title: String(e.aqTitle || '').trim().slice(0, 40), who: String(e.aqWho || '').trim().slice(0, 10), items: aqParts, gold: ag, gems: am, item: ac3 > 0 ? ai3 : '', count: ac3 };
+      notes.push(`${nm}운영실 퀘스트: ` + aqParts.map(x => `${nmOf(x.item)} ${x.count}`).join(' · ') + ' → ' + ([ag && `${ag.toLocaleString()}G`, am && `보석 ${am}`, ac3 && `${ai3.startsWith('cloth:') ? ai3 : nmOf(ai3)} ${ac3}`].filter(Boolean).join(' + ')));
+    }
     if (e.push !== false && late(a) && b > Date.now() / 1000) notes.push(nm + '시작 시각이 이미 지나서 시작 폰 알림은 안 가요 (필요하면 [공지] 탭 [지금 알림 보내기])');   // 1.0.4 서버는 매시 정각, 시작 뒤 125분 안에만 보냄
-    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, news(e), evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}));
+    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, news(e), evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}, aq ? { aq } : {}));
   }
   {   // 1.0.3 경매끼리 기간이 겹치면 안 됨 (경매상 NPC는 한 명)
     const ac = events.filter(e => e.auc).sort((x, y) => x.from - y.from);
@@ -234,7 +261,7 @@ function compile(cat, st, version) {
     // 1.0.4 아이템 5칸 (item·item2~5)
     const its = ['', '2', '3', '4', '5'].map(k => { const i = String(n['item' + k] || '').trim(); return { i, c: i ? int(n['count' + k]) : 0 }; });
     for (const { i, c: ci } of its) {
-      if (i && !['item', 'crop', 'facility'].some(t => has(B[t], i)) && !cat.rows.some(r => r.t === 'gift' && r.i === i) && i !== 'boost_ticket') errs.push(nm + '없는 아이템이에요: ' + i);   // 1.0.2 사용권·펫 옷도
+      if (i && !['item', 'crop', 'facility'].some(t => has(B[t], i)) && !cat.rows.some(r => r.t === 'gift' && r.i === i) && i !== 'boost_ticket' && !clothOk(cat, i)) errs.push(nm + '없는 아이템이에요: ' + i);   // 1.0.2 사용권·펫 옷도 · 1.0.11 옷·만든 옷
       if (i && ci < 1) errs.push(nm + '아이템 개수를 적어 주세요: ' + i);
       if (ci < 0 || ci > 9999) errs.push(nm + '아이템은 9,999개까지예요');
     }
