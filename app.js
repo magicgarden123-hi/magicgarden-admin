@@ -141,7 +141,7 @@ async function send(action, btn) {
 
 // ---- 화면
 const key = (r, f) => `${r.t}.${r.i}.${f}`;
-const isLong = f => f === 'description' || f.endsWith('Dialog') || ['start', 'onText', 'offText'].includes(f);   // v0.18.64 특별 퀘스트·감정 말
+const isLong = f => f === 'description' || f.endsWith('Dialog') || ['start', 'onText', 'offText', 'targetId', 'brief'].includes(f);   // 1.0.12 납품 물건·한 줄 안내도 글 보기에서 (표 칸이 좁아 겹침)   // v0.18.64 특별 퀘스트·감정 말
 function field(r, f) {
   const b = r.f[f], k = key(r, f), c = k in st.values, v = c ? st.values[k] : b, arr = Array.isArray(b), txt = typeof b === 'string', long = txt && isLong(f), s = x => esc(arr ? x.join(', ') : x);
   return `<label data-cell class="${c ? 'ch ' : ''}${long || arr ? 'w' : ''}">${esc(cat.tables[r.t].f[f] || '값')}${long ? `<textarea data-k="${esc(k)}" maxlength="600">${esc(v)}</textarea>` : `<input data-k="${esc(k)}" ${txt || arr ? '' : 'inputmode="decimal"'} value="${s(v)}">`}${c ? `<small>원래 ${s(b)}</small>` : ''}</label>`;
