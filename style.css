@@ -128,3 +128,21 @@ small.in{display:inline;font-weight:400}
 .pv-b.auto{color:#8a7a66}.pv-g{color:#b0562a}
 .pv-btn{display:flex;align-items:center;gap:.5em;width:fit-content;margin:.7em 0 0 auto;background:#f08c46;color:#fff;border:2px solid #6e3214;border-radius:6px;padding:.4em 1em;text-shadow:2px 2px 0 #6e3214}
 .pv-btn img{width:1.5em;height:1.5em;image-rendering:pixelated}
+
+/* 12/21 폰 다듬기: 표 → 카드(옆으로 밀지 않음) · 잘리던 보기 버튼 줄바꿈 · 칩 한 줄 밀기 · 긴 설명 접기 */
+details.hd2{margin:0 0 8px}details.hd2 summary{min-height:36px;padding:6px 0;margin:0;font-size:14px;color:var(--mut)}details.hd2 .hint{margin:4px 0 8px}
+.vbar .vl{display:none}
+@media(max-width:760px){
+ .hd{gap:2px 8px}.stamp{font-size:12px;gap:2px 8px}.stamp button{min-height:32px;padding:2px 12px}
+ .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:calc(-1*max(3vw,16px));margin-right:calc(-1*max(3vw,16px));padding:0 max(3vw,16px)}.chips::-webkit-scrollbar{display:none}.chips button{flex:none;white-space:nowrap}
+ .vbar{display:block}.vbar .vl{display:block;font-size:12px;color:var(--mut);margin:6px 0 4px}
+ .seg{display:flex;flex-wrap:wrap;gap:6px;border:0;overflow:visible;margin:0 0 8px}.seg button{flex:none;border:1px solid var(--line);border-radius:20px;min-height:36px;padding:4px 12px;font-size:14px}.seg button[aria-pressed=true]{border-color:var(--top)}
+ .tw{overflow:visible;max-height:none;border:0;border-radius:0;background:none}
+ table.vt,.vt tbody{display:block;width:100%;min-width:0}.vt thead{display:none}
+ .vt tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 10px}
+ .vt tbody tr>*{border:0!important;padding:0!important;background:none!important;text-align:left!important}
+ .vt .sn{position:static;grid-column:1/-1;min-width:0!important;max-width:none!important}.vt .sn .nm{min-width:0}
+ .vt td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mut);margin-bottom:2px}
+ .vt td input,.vt.att td input,.vt.cf td input,.vt td.tx input,.vt.att td.tx input{width:100%}.vt td.tx{grid-column:1/-1}.vt td.na{display:none}
+ .vt td small{max-width:none}.vt.cf tbody tr{grid-template-columns:minmax(0,1fr)}
+}
