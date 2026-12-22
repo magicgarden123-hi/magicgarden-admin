@@ -21,6 +21,12 @@ const WW_TIER = {
   xmas_rudolph: 4, xmas_santa: 4, legend_star: 4, legend_work: 4,
 };
 
+// 1.0.13 마을 놀이마당 주간 보상 (서버 arcade.js·claim_gifts.js와 같게): 주 번호 = 한국 월요일 0시에 바뀜 · 그 주에 정한 것 → 없으면 그 전에 마지막으로 정한 것 → 기본
+const PLAY_TIERS = [{ to: 1, gems: 5, item: 'scroll_random', count: 2, item2: '', count2: 0, title: 'play_king' }, { to: 3, gems: 3, item: 'scroll_random', count: 1, item2: '', count2: 0, title: '' }];
+const playWeek = t => Math.floor(((t || Date.now()) / 36e5 + 9 + 72) / 168);
+const playTiers = (w, wk) => { const k = Object.keys(w || {}).map(Number).filter(n => n <= wk && Array.isArray(w[n]) && w[n].length).sort((a, b) => b - a)[0]; return JSON.parse(JSON.stringify(k === undefined ? PLAY_TIERS : w[k])); };
+const playDates = wk => { const f = d => { const x = new Date((wk * 7 - 3 + d) * 864e5); return `${x.getUTCMonth() + 1}월 ${x.getUTCDate()}일`; }; return `${f(0)}(월) ~ ${f(6)}(일)`; };
+
 function baseOf(cat) {
   if (cat._base) return cat._base;
   const b = {};
@@ -93,13 +99,13 @@ function compile(cat, st, version) {
         if (typeof v !== 'string' || v.length > 600 || (!v.trim() && cur)) { errs.push(l + ': 글이 비었거나 너무 길어요'); continue; }
         const tok = x => (x.match(/\{\w*\}/g) || []).sort().join();
         if (t === 'quest' && f === 'targetId') {   // 1.0.12 납품 물건: 아는 물건 ID만 · 만들 길이 없는 물건이면 알림 (딸기 주스·털목도리처럼 레시피가 빠진 물건)
-          const parts = v.split(',').map(x => x.trim()), made = new Set(cat.core.recipes.map(r => r.o)), was = new Set(cur.split(',').map(x => x.trim().split(':')[0]));
-          const bad = parts.filter(x => { const m = /^([a-z0-9_]+)(?::(\d+))?$/.exec(x); return !m || !(has(B.item || {}, m[1]) || has(B.crop || {}, m[1])) || (m[2] !== undefined && !(+m[2] >= 1 && +m[2] <= 9999)); });
+          const parts = v.split(',').map(x => x.trim()), made = new Set(cat.core.recipes.map(r => r.o)), was = new Set(cur.split(',').map(x => x.trim().split(':')[0].replace('@S', '')));
+          const bad = parts.filter(x => { const m = /^([a-z0-9_]+)(?:@S)?(?::(\d+))?$/.exec(x); return !m || !(has(B.item || {}, m[1]) || has(B.crop || {}, m[1])) || (m[2] !== undefined && !(+m[2] >= 1 && +m[2] <= 9999)); });
           if (bad.length || new Set(parts.map(x => x.split(':')[0])).size !== parts.length) { errs.push(`${l}: '${cut(bad[0] || v)}' — 물건ID:개수 를 쉼표로 적어 주세요 (같은 물건 두 번 X · 앱에 있는 물건만)`); continue; }
           if (cur.includes(',') !== v.includes(',')) { errs.push(l + ': 한 가지 ↔ 여러 가지 납품은 서로 못 바꿔요'); continue; }
           if (!v.includes(',') && v.includes(':')) { errs.push(l + ": 한 가지 납품은 물건ID만 적고, 개수는 '목표 수' 칸에 적어 주세요"); continue; }
           if (!has(over, `quest.${i}.brief`) && !has(vals, `quest.${i}.brief`) && has(B.quest[i], 'brief')) warns.push(l + ": '한 줄 안내'와 대사에도 물건 이름이 있으면 같이 바꿔 주세요");
-          for (const x of parts) { const i = x.split(':')[0]; if (!was.has(i) && has(B.item || {}, i) && !made.has(i)) warns.push(`${l}: ${(B.item[i].displayName || i)}은(는) 만드는 레시피가 없어요 — 물고기·가축·광물이 아니면 얻을 길이 없을 수 있어요`); }
+          for (const x of parts) { const i = x.split(':')[0].replace('@S', ''); if (!was.has(i) && has(B.item || {}, i) && !made.has(i)) warns.push(`${l}: ${(B.item[i].displayName || i)}은(는) 만드는 레시피가 없어요 — 물고기·가축·광물이 아니면 얻을 길이 없을 수 있어요`); }
         }
         if (tok(v) !== tok(cur)) { errs.push(l + ': { } 로 된 자리는 그대로 두어야 해요'); continue; }
       } else {
@@ -208,8 +214,12 @@ function compile(cat, st, version) {
       aq = { title: String(e.aqTitle || '').trim().slice(0, 40), who: String(e.aqWho || '').trim().slice(0, 10), items: aqParts, gold: ag, gems: am, item: ac3 > 0 ? ai3 : '', count: ac3 };
       notes.push(`${nm}운영실 퀘스트: ` + aqParts.map(x => `${nmOf(x.item)} ${x.count}`).join(' · ') + ' → ' + ([ag && `${ag.toLocaleString()}G`, am && `보석 ${am}`, ac3 && `${ai3.startsWith('cloth:') ? ai3 : nmOf(ai3)} ${ac3}`].filter(Boolean).join(' + ')));
     }
+    // 1.0.13 놀이마당 첫 도전: 기간 안에 게임마다 처음 한 판을 끝내면 보석 (서버 arcade.js submit)
+    const pg = int(e.playGems);
+    if (pg < 0 || pg > 50) errs.push(nm + '놀이마당 첫 도전 보석은 0~50개예요');
+    if (pg > 0) notes.push(`${nm}놀이마당 첫 도전: 게임마다 한 번 보석 ${pg}개 (세 게임 모두 하면 ${pg * 3}개)`);
     if (e.push !== false && late(a) && b > Date.now() / 1000) notes.push(nm + '시작 시각이 이미 지나서 시작 폰 알림은 안 가요 (필요하면 [공지] 탭 [지금 알림 보내기])');   // 1.0.4 서버는 매시 정각, 시작 뒤 125분 안에만 보냄
-    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, news(e), evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}, aq ? { aq } : {}));
+    events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, news(e), evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}, aq ? { aq } : {}, pg > 0 ? { play: { gems: pg } } : {}));
   }
   {   // 1.0.3 경매끼리 기간이 겹치면 안 됨 (경매상 NPC는 한 명)
     const ac = events.filter(e => e.auc).sort((x, y) => x.from - y.from);
@@ -269,7 +279,33 @@ function compile(cat, st, version) {
     notes.push(nm + ([g && `골드 ${g}`, m && `보석 ${m}`, ...its.map(x => x.c && `${x.i} ${x.c}개`)].filter(Boolean).join(' · ') || '선물 없음'));
     return { ...news(n), id: 'd_' + n.id, title: String(n.title || ''), text: String(n.text || ''), gold: g, gems: m, item: its[0].i, count: its[0].c, item2: its[1].i, count2: its[1].c, item3: its[2].i, count3: its[2].c, item4: its[3].i, count4: its[3].c, item5: its[4].i, count5: its[4].c, to: String(n.to || '').trim().slice(0, 64), until: b * 1000, at: a * 1000, push: n.push !== false && !String(n.to || '').trim() };   // 1.0.4 공지도 폰 알림 (한 사람 공지는 X)
   });
+  // 1.0.13 놀이마당 주간 보상: 순위 구간(to) 오름차순으로, 구간 밖은 보상 없음(참가 보상 X) · 보상을 아직 못 받은 사람이 있을 수 있어 지난 10주는 남김
+  const play = {}, wkNow = playWeek(), PW = (st.arcade && st.arcade.w) || {}, last = Object.keys(PW).map(Number).filter(n => n <= wkNow - 10).sort((a, b) => b - a)[0];
+  for (const k in PW) {
+    const wk = Number(k), nm = `[놀이마당 ${wk === wkNow ? '이번 주' : wk === wkNow + 1 ? '다음 주' : playDates(wk)}] `;
+    if (!Number.isInteger(wk) || !Array.isArray(PW[k]) || (wk < wkNow - 10 && wk !== last)) continue;
+    if (!PW[k].length) { errs.push(nm + '순위 구간이 하나는 있어야 해요'); continue; }
+    const seenTo = new Set(), out = PW[k].map(t => {
+      const o = { to: int(t.to), gems: int(t.gems), item: String(t.item || '').trim(), count: int(t.count), item2: String(t.item2 || '').trim(), count2: int(t.count2), title: String(t.title || '') };
+      const l = nm + `${o.to}등까지: `;
+      if (o.to < 1 || o.to > 1000) errs.push(l + '순위는 1~1,000이에요');
+      if (seenTo.has(o.to)) errs.push(l + '같은 순위 구간이 두 번 있어요'); seenTo.add(o.to);
+      if (o.gems < 0 || o.gems > 300) errs.push(l + '보석은 0~300개예요');
+      for (const [i, n] of [['item', 'count'], ['item2', 'count2']]) {
+        if (!o[i]) { o[n] = 0; continue; }
+        if (o[i].startsWith('title:') || !(cat.rows.some(r => r.i === o[i] && ['item', 'crop', 'facility', 'gift'].includes(r.t)) || o[i] === 'boost_ticket')) errs.push(`${l}아이템 '${o[i]}'을 찾지 못했어요`);
+        if (o[n] < 1 || o[n] > 999) errs.push(l + '아이템 개수는 1~999개예요');
+      }
+      if (o.title && !cat.rows.some(r => r.i === 'title:' + o.title)) errs.push(l + '칭호를 목록에서 골라 주세요');
+      if (!o.gems && !o.item && !o.item2 && !o.title) warns.push(l + '보상이 비어 있어요');
+      return o;
+    }).sort((a, b) => (a.to || 1e9) - (b.to || 1e9));
+    play[k] = out;
+    if (wk >= wkNow) out.forEach((o, n) => { const from = n ? (out[n - 1].to || 0) + 1 : 1, nmI = i => { const r = cat.rows.find(x => x.i === i); return r ? r.n : i === 'boost_ticket' ? '힘내기 30분 이용권' : i; };
+      notes.push(nm + (from < o.to ? `${from}~${o.to}등` : `${o.to}등`) + ' — ' + ([o.title && nmI('title:' + o.title), o.gems && `보석 ${o.gems}`, o.item && `${nmI(o.item)} ${o.count}개`, o.item2 && `${nmI(o.item2)} ${o.count2}개`].filter(Boolean).join(' · ') || '없음')); });
+  }
   const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events, att: days,
+    arcade: { w: play },
     testMin: s.testMin && testers.length ? s.testMin : '', testers: s.testMin ? testers.map(x => x.id) : [] };
   // 1.0.4 친구 추천 (서버 social.js refRules가 읽음)
   const R = st.ref || {}, rn = (k, d) => R[k] === undefined || R[k] === '' ? d : Number(R[k]);
@@ -290,5 +326,5 @@ function compile(cat, st, version) {
   if (ref.off) warns.push('친구 추천 받기가 닫혀 있어요');
   return { sheet, att, notices, ww, ref, errs, warns, notes };
 }
-root.LiveCore = { compile, WW_TIER };
+root.LiveCore = { compile, WW_TIER, playWeek, playTiers, playDates };
 })(typeof module === 'object' && module.exports ? module.exports : window);

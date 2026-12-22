@@ -146,3 +146,7 @@ details.hd2{margin:0 0 8px}details.hd2 summary{min-height:36px;padding:6px 0;mar
  .vt td input,.vt.att td input,.vt.cf td input,.vt td.tx input,.vt.att td.tx input{width:100%}.vt td.tx{grid-column:1/-1}.vt td.na{display:none}
  .vt td small{max-width:none}.vt.cf tbody tr{grid-template-columns:minmax(0,1fr)}
 }
+
+/* 1.0.13 놀이마당 보상 표 */
+.pt td{vertical-align:top}.pt input[type=number]{width:58px}.pt input[type=text]{width:138px}.pt select{width:112px}.pt td:last-child{white-space:nowrap}.prk{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.pt td small{display:block}
+@media(max-width:600px){.pt input[type=text],.pt select{width:min(100%,190px)}}
