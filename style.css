@@ -150,3 +150,6 @@ details.hd2{margin:0 0 8px}details.hd2 summary{min-height:36px;padding:6px 0;mar
 /* 1.0.13 놀이마당 보상 표 */
 .pt td{vertical-align:top}.pt input[type=number]{width:58px}.pt input[type=text]{width:138px}.pt select{width:112px}.pt td:last-child{white-space:nowrap}.prk{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.pt td small{display:block}
 @media(max-width:600px){.pt input[type=text],.pt select{width:min(100%,190px)}}
+
+.fold>summary{cursor:pointer;list-style:none;position:relative;padding-right:26px;min-height:44px}.fold>summary::-webkit-details-marker{display:none}.fold>summary::after{content:"▸";position:absolute;right:2px;top:10px}.fold[open]>summary::after{content:"▾"}.fold>summary h3{margin:0 0 2px;font-size:18px}.fold>summary small{display:block;color:var(--mut)}.fold[hidden]{display:none}.ftag{display:inline-block;font-style:normal;font-size:13px;padding:2px 10px;margin:6px 6px 0 0;border-radius:12px;background:#dcebd5;color:#2f5f2a}
+.aiq{background:#fff3c4;border-radius:10px;padding:10px 12px;margin:8px 0;white-space:pre-wrap}
