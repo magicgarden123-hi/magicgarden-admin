@@ -3,12 +3,12 @@
 {
 const PROJECT = '5e6559f8-d9f7-4ee6-b224-cc85417a8947', CLIENT = '30706634807-vhpra22b6mjudmhg8uvs8fvtfplfhtsv.apps.googleusercontent.com';
 const $ = q => document.querySelector(q), esc = s => String(s ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt() + ';'), J = JSON.stringify;
-const TABS = { dash: '대시보드', reports: '제보', players: '플레이어', villages: '마을', values: '값·글', events: '이벤트', notices: '공지', arcade: '놀이마당', settings: '점검', balance: '보고서', testers: '테스터 신청' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고', village_desc: '소개 글 신고', photo: '사진 신고' };
-const ICON = { dash: '📊', reports: '📮', players: '👤', villages: '🏘', values: '🔧', events: '🎉', notices: '📢', arcade: '🎮', settings: '🛠', balance: '📈', testers: '🙋' }, PHONE = ['dash', 'reports', 'values', 'notices'];   // 12/9 폰 아래 탭 4개 + 더보기
+const TABS = { dash: '대시보드', reports: '제보', players: '플레이어', villages: '마을', play: '플레이 시간', values: '값·글', events: '이벤트', notices: '공지', arcade: '놀이마당', settings: '점검', balance: '보고서', testers: '테스터 신청' }, KIND = { bug: '버그', inconvenience: '불편', idea: '요청', guestbook: '방명록 신고', village_name: '마을 이름 신고', worker_name: '일꾼 이름 신고', village_desc: '소개 글 신고', sign_text: '전광판 글 신고', photo: '사진 신고' };
+const ICON = { dash: '📊', reports: '📮', players: '👤', villages: '🏘', play: '⏱', values: '🔧', events: '🎉', notices: '📢', arcade: '🎮', settings: '🛠', balance: '📈', testers: '🙋' }, PHONE = ['dash', 'reports', 'values', 'notices'];   // 12/9 폰 아래 탭 4개 + 더보기
 let found = null, findMsg = '', loadedAt = 0, tests = null, testBusy = false, togs = [], aucs = [];
-let vill = null, villBusy = false, villErr = '', villAt = 0, vf = 'all', vs = 'val';   // 1.0.1 [마을] 탭 (social.js admin_villages)   // v0.18.55 [플레이어] 찾은 사람 · 12/9 화면 새로 받은 시각
-const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [], testMin: '', testers: [] }, ww: { look: 45, up: 10, cap: 10000, outer: 20, tiers: {} }, att: {}, ref: { from: 30, to: 10, max: 10, hall: 3, off: false, toItem: '', toCount: 0, fromItem: '', fromCount: 0 }, arcade: { w: {} } });
-const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } }, att: { ...e.att, ...(o.att || {}) }, ref: { ...e.ref, ...(o.ref || {}) }, arcade: { w: { ...((o.arcade || {}).w || {}) } } }; };
+let vill = null, villBusy = false, villErr = '', villAt = 0, vf = 'all', vs = 'val', vfind = '';   // 1.0.1 [마을] 탭 (social.js admin_villages)   // v0.18.55 [플레이어] 찾은 사람 · 12/9 화면 새로 받은 시각
+const EMPTY = () => ({ values: {}, events: [], notices: [], settings: { maintenance: false, maintenanceText: '', minAndroid: '', minIos: '', urlAndroid: 'https://play.google.com/store/apps/details?id=com.magicgarden.game', urlIos: '', off: [], testMin: '', testers: [] }, ww: { look: 45, up: 10, cap: 10000, outer: 20, tiers: {} }, att: {}, ref: { from: 30, to: 10, max: 10, hall: 3, off: false, toItem: '', toCount: 0, fromItem: '', fromCount: 0 }, arcade: { w: {}, g: {} } });
+const fill = o => { const e = EMPTY(); o = o || {}; return { ...e, ...o, settings: { ...e.settings, ...(o.settings || {}) }, ww: { ...e.ww, ...(o.ww || {}), tiers: { ...((o.ww || {}).tiers || {}) } }, att: { ...e.att, ...(o.att || {}) }, ref: { ...e.ref, ...(o.ref || {}) }, arcade: { w: { ...((o.arcade || {}).w || {}) }, g: { ...((o.arcade || {}).g || {}) } } }; };
 const copy = o => JSON.parse(J(o)), when = t => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const day = d => new Date(Date.now() + d * 864e5 + 9 * 36e5).toISOString().slice(0, 10) + 'T00:00';
 let token = '', cat = null, srv = {}, pub = EMPTY(), st = EMPTY(), reports = [], stats = null, done = new Set(), tab = 'dash', q = '', table = 'crop', only = false, show = 60, rf = 'open', rk = '', auto = false, agroups = [], histC = null, busy = false, arm = '', note = '', vmode = 'num';
@@ -103,6 +103,7 @@ function diff() {
   if (J(pub.att) !== J(st.att)) n++;   // v0.18.55 기본 출석 아이템
   if (J(pub.ref) !== J(st.ref)) n++;   // 1.0.4 친구 추천
   for (const k of new Set([...Object.keys(pub.arcade.w), ...Object.keys(st.arcade.w)])) if (J(pub.arcade.w[k]) !== J(st.arcade.w[k])) n++;   // 1.0.13 놀이마당 (주마다 하나)
+  for (const k of new Set([...Object.keys(pub.arcade.g), ...Object.keys(st.arcade.g)])) if (J(pub.arcade.g[k]) !== J(st.arcade.g[k])) n++;   // 1.1 고른 세 게임
   return n;
 }
 function dock() {
@@ -207,9 +208,11 @@ const phase = (a, e) => { const now = new Date(Date.now() + 9 * 36e5).toISOStrin
 const foldHit = (a, e) => phase(a, e) === evf[a] && (!vq[a] || Object.values(e).some(v => typeof v === 'string' && v.toLowerCase().includes(vq[a].toLowerCase())));
 const foldBar = a => { const n = k => st[a].filter(e => phase(a, e) === k).length; return `<div class="chips">${Object.entries(PH).filter(([k]) => (k !== 'one' && k !== 'ai') || a === 'notices').map(([k, l]) => `<button data-evf="${k}" aria-pressed="${evf[a] === k}">${l} ${n(k)}</button>`).join('')}</div><div class="bar"><input id="vq" type="search" placeholder="이름·글·아이템으로 찾기" aria-label="찾기" value="${esc(vq[a])}"></div><p class="hint" id="vnone" ${st[a].some(e => foldHit(a, e)) ? 'hidden' : ''}>여기엔 아무것도 없어요.</p>`; };
 const foldTags = e => [[e.cropMult && +e.cropMult !== 1, '작물 값 ×' + e.cropMult], [e.togItem, '함께 모으기'], [+e.playGems, '놀이마당 보석 ' + e.playGems], [e.aucItem, '경매'], [e.aqItem || e.aqItem1, '운영실 퀘스트'], [+e.attGems || e.attItem, '출석 보상'], [+e.gold, '골드 ' + e.gold], [+e.gems, '보석 ' + e.gems], [e.item, '선물 아이템']].filter(x => x[0]).map(x => `<em class="ftag">${esc(x[1])}</em>`).join('');
-const foldHead = (a, e, none, sub) => `<details class="card fold" data-fold="${esc(e.id)}" ${openC.has(e.id) ? 'open' : ''} ${foldHit(a, e) ? '' : 'hidden'}><summary><h3>${esc(e.title || none)}</h3><small>${esc(sub)}</small>${foldTags(e)}</summary>${e.q ? `<p class="hint aiq"><b>${esc(e.qwho || '')} 물어본 것</b><br>${esc(e.q)}</p>` : ''}`;
+// 12/28 끝나고 3일 뒤 서버(push.js cleanOld)가 매시 정각에 지움 · 제보 답장은 남김
+const goneTag = (a, e) => { if (!e.until || isAi(e)) return ''; const u = Date.parse(e.until + ':00+09:00'), left = u + 3 * 864e5 - Date.now(); if (!(Date.now() >= u)) return ''; return `<em class="ftag del">${left < 36e5 ? '곧 자동 삭제' : left < 864e5 ? Math.ceil(left / 36e5) + '시간 뒤 자동 삭제' : Math.ceil(left / 864e5) + '일 뒤 자동 삭제'}</em>`; };
+const foldHead = (a, e, none, sub) => `<details class="card fold" data-fold="${esc(e.id)}" ${openC.has(e.id) ? 'open' : ''} ${foldHit(a, e) ? '' : 'hidden'}><summary><h3>${esc(e.title || none)}</h3><small>${esc(sub)}</small>${goneTag(a, e)}${foldTags(e)}</summary>${e.q ? `<p class="hint aiq"><b>${esc(e.qwho || '')} 물어본 것</b><br>${esc(e.q)}</p>` : ''}`;
 document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.fold; if (k) e.target.open ? openC.add(k) : openC.delete(k); }, true);
-document.addEventListener('input', e => { if (e.target.id !== 'vq') return; vq[tab] = e.target.value.trim(); let any = false; document.querySelectorAll('[data-fold]').forEach(c => { const x = st[tab].find(y => y.id === c.dataset.fold), on = x && foldHit(tab, x); c.hidden = !on; any = any || on; }); $('#vnone').hidden = any; });
+document.addEventListener('input', e => { if (e.target.id !== 'vq') return; vq[tab] = e.target.value.trim(); let any = false; document.querySelectorAll('[data-fold]:not([data-fold=attbase])').forEach(c => { const x = st[tab].find(y => y.id === c.dataset.fold), on = x && foldHit(tab, x); c.hidden = !on; any = any || on; }); $('#vnone').hidden = any; });
 const md = d => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
 // 1.0.11 (사용자 12/18) 운영실 퀘스트: 물건(최대 3가지)을 모아 오면 보상 — 이벤트 기간 동안 게임 새 부탁 맨 위(금색) · 마을마다 한 번
 const aqBox = (e, i) => `<fieldset><legend>운영실 퀘스트 (물건을 비우면 없음)</legend><p class="hint w">이벤트 기간 동안 모든 마을 퀘스트 창 새 부탁 맨 위에 금색으로 떠요. 수락 → 가방에 있는 만큼 나눠서 [주기] → 다 채우면 보상. 마을마다 한 번, 기간이 끝나면 못 끝낸 것은 사라져요. 아이템 보상에 [공지]의 옷 만들기 글자(cloth:…)도 돼요.</p>${inp('events', i, 'aqTitle', '퀘스트 이름 (비우면 물건 이름으로)', 'text', 'maxlength="40"')}${inp('events', i, 'aqWho', '부탁하는 사람 (이장님 · 단비 · 만복)', 'text', 'maxlength="10"')}${[1, 2, 3].map(k => inp('events', i, 'aq' + k + 'Item', '모을 물건 ' + k + ' (이름으로 찾기)', 'text', 'list="items"') + inp('events', i, 'aq' + k + 'Count', '개수', 'number', 'min="0"')).join('')}${inp('events', i, 'aqGold', '보상 골드', 'number', 'min="0"')}${inp('events', i, 'aqGems', '보상 보석', 'number', 'min="0" max="300"')}${inp('events', i, 'aqItem', '보상 아이템 (이름으로 찾기)', 'text', 'list="gifts"')}${inp('events', i, 'aqCount', '아이템 개수', 'number', 'min="0"')}</fieldset>`;
@@ -348,7 +351,7 @@ function timeline(list, title) {
 }
 // 1.0.13 [놀이마당] 이번 주·다음 주 보상 + 이번 주 순위 (서버 arcade.js admin_top·admin_remove)
 let play = null, playErr = '', playBusy = false, playGame = 'box';
-const PLAY = { box: '와르르 수확상자', guard: '내 밭을 지켜줘!', night: '오늘도 무사히' };
+const PLAY = LiveCore.PLAY_NAMES;
 async function loadPlay() {
   if (playBusy) return; playBusy = true; playErr = '';
   try { play = await call('arcade', { action: 'admin_top' }); } catch (e) { playErr = e.message; }
@@ -358,13 +361,18 @@ const playWk = i => LiveCore.playWeek() + i;
 const playOf = i => LiveCore.playTiers(st.arcade.w, playWk(i));
 const playEdit = (i, fn) => { const t = playOf(i); fn(t); st.arcade.w[playWk(i)] = t; touch(); };
 const playRange = (ts, n) => { const from = n ? ts[n - 1].to + 1 : 1; return ts[n].to ? (from < ts[n].to ? `${from}~${ts[n].to}등` : `${ts[n].to}등`) : '참가한 모두'; };
+// 1.1 그 주에 여는 세 게임: 안 고르면 저절로(무작위, 지난주와 많아야 하나 겹침), 누르면 직접 고르기
+function playPickRow(i) {
+  const wk = playWk(i), own = st.arcade.g[wk], now = Array.isArray(own) ? own : LiveCore.playGames(st.arcade.g, wk);
+  return `<h4>여는 게임 <small class="in">${own ? (now.length === 3 ? '직접 고름' : `셋을 골라 주세요 (지금 ${now.length}개)`) : '저절로 정해짐'}</small></h4><div class="chips">${Object.entries(PLAY).map(([k, n]) => `<button data-ptpick="${i}.${k}" aria-pressed="${now.includes(k)}">${n}</button>`).join('')}${own ? `<button class="lk" data-ptauto="${i}">저절로 정하기</button>` : ''}</div>${i ? '' : '<p class="hint">이번 주 게임을 도중에 바꾸면, 뺀 게임은 새로 못 하지만 지금까지의 순위 보상은 월요일에 그대로 나가요.</p>'}`;
+}
 function playCard(i) {
   const ts = playOf(i), wk = playWk(i), own = Array.isArray(st.arcade.w[wk]), cnt = i || !play ? '' : ` · 참가 ${Math.max(...play.list.filter(x => x.week === wk).map(x => x.n), 0)}마을`;
   const num = (n, f, v, l) => `<input type="number" inputmode="numeric" min="0" data-pt="${i}.${n}.${f}" value="${esc(v || (f === 'gems' ? 0 : ''))}" aria-label="${l}">`;
   const it = (n, f, v) => `<input type="text" list="refitems" data-pt="${i}.${n}.${f}" value="${esc(v)}" placeholder="없음" aria-label="아이템"><small>${esc(v ? itemName(v) : '')}</small>`;
   const titles = cat.rows.filter(r => r.i.startsWith('title:')).map(r => [r.i.slice(6), r.n.replace('칭호 ', '')]);
   const rows = ts.map((t, n) => `<tr><td>${t.to ? `<span class="prk">${n ? ts[n - 1].to + 1 : 1} ~ ${num(n, 'to', t.to, '몇 등까지')}등</span>` : '참가한 모두'}</td><td>${num(n, 'gems', t.gems, '보석')}</td><td>${it(n, 'item', t.item)}</td><td>${num(n, 'count', t.count, '개수')}</td><td>${it(n, 'item2', t.item2)}</td><td>${num(n, 'count2', t.count2, '개수')}</td><td><select data-pt="${i}.${n}.title" aria-label="칭호"><option value="">없음</option>${titles.map(([v, l]) => `<option value="${esc(v)}" ${v === t.title ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td><td>${ts.length > 1 ? `<button class="lk" data-ptdel="${i}.${n}">빼기</button>` : ''}</td></tr>`).join('');
-  return `<section class="card"><h3>${i ? '다음 주' : '이번 주'} <small class="in">${LiveCore.playDates(wk)}${cnt}</small></h3><div class="tw"><table class="vt pt"><thead><tr><th>순위</th><th>보석</th><th>아이템 1</th><th>개수</th><th>아이템 2</th><th>개수</th><th>칭호</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><p class="hint">${i ? (own ? '월요일 0시부터 이 보상으로 바뀌어요. 플레이어에게는 그때부터 보여요.' : '아직 따로 정하지 않아서 이번 주와 똑같이 나가요.') : '이번 주 보상을 바꾸면 플레이어 화면에도 바로 바뀌어요. 줄이면 불만이 생길 수 있어요.'}</p><div class="chips"><button data-ptadd="${i}">순위 구간 더하기</button>${i ? '<button data-ptcopy="1">이번 주 보상 그대로 가져오기</button>' : ''}<button data-ptprev="${i}">플레이어 화면 미리 보기</button></div></section>`;
+  return `<section class="card"><h3>${i ? '다음 주' : '이번 주'} <small class="in">${LiveCore.playDates(wk)}${cnt}</small></h3>${playPickRow(i)}<div class="tw"><table class="vt pt"><thead><tr><th>순위</th><th>보석</th><th>아이템 1</th><th>개수</th><th>아이템 2</th><th>개수</th><th>칭호</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><p class="hint">${i ? (own ? '월요일 0시부터 이 보상으로 바뀌어요. 플레이어에게는 그때부터 보여요.' : '아직 따로 정하지 않아서 이번 주와 똑같이 나가요.') : '이번 주 보상을 바꾸면 플레이어 화면에도 바로 바뀌어요. 줄이면 불만이 생길 수 있어요.'}</p><div class="chips"><button data-ptadd="${i}">순위 구간 더하기</button>${i ? '<button data-ptcopy="1">이번 주 보상 그대로 가져오기</button>' : ''}<button data-ptprev="${i}">플레이어 화면 미리 보기</button></div></section>`;
 }
 function playTop() {
   const g = play && play.list.find(x => x.week === play.week && x.game === playGame), sec = s => s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`;
@@ -376,7 +384,7 @@ const views = {
   arcade() {
     if (!play && !playErr) loadPlay();
     const dl = `<datalist id="refitems">${cat.rows.filter(x => ['item', 'crop', 'facility', 'gift'].includes(x.t) && !x.i.startsWith('title:')).map(x => `<option value="${esc(x.i)}">${esc(x.n)}</option>`).join('')}<option value="boost_ticket">힘내기 30분 이용권</option></datalist>`;
-    return `<p class="hint">세 게임이 매주 다 열리고 랭킹은 게임마다 따로예요. 보상도 게임마다 따로 나가요 — 세 게임 모두 1등이면 1등 보상을 세 번 받아요(칭호는 한 번).<br>매주 월요일 0시에 '다음 주'가 '이번 주'로 넘어가요. 다음 주를 안 정하면 이번 주와 똑같이 나가요.</p>${dl}${playCard(0)}${playCard(1)}${playTop()}`;
+    return `<p class="hint">여섯 게임 중 셋이 매주 열리고(지난주 게임은 많아야 하나만 다시) 랭킹은 게임마다 따로예요. 1.0.14까지의 앱에는 처음 세 게임이 늘 열려요. 보상도 게임마다 따로 나가요 — 세 게임 모두 1등이면 1등 보상을 세 번 받아요(칭호는 한 번).<br>매주 월요일 0시에 '다음 주'가 '이번 주'로 넘어가요. 다음 주를 안 정하면 이번 주와 똑같이 나가요.</p>${dl}${playCard(0)}${playCard(1)}${playTop()}`;
   },
   dash,
   reports() {   // 12/11 개편(시안): 위 칩(안 본 것·처리한 것·모두 / 종류) · 종류 꼬리표 · 자동 보고는 같은 글끼리 한 줄
@@ -391,7 +399,7 @@ const views = {
     const last = reports.reduce((m, r) => Math.max(m, new Date(r.at).getTime() || 0), 0);
     const chip = (attr, v, cur, label) => `<button data-${attr}="${v}" aria-pressed="${cur === v}">${label}</button>`;
     const tag = r => `<span class="tag k-${kindOf(r)}">${esc(KIND[r.kind] || r.kind)}</span>`;
-    const card = r => `<article class="rep ${r.hasShot ? '' : 'no'} ${done.has(r.id) ? 'ok' : ''}">${r.hasShot ? `<button class="shot" data-shot="${esc(r.id)}" aria-label="사진 크게 보기">사진 받는 중</button>` : ''}<div><b>${tag(r)} ${esc(r.village || '이름 없는 마을')}</b><small>${esc(when(r.at))}${r.version ? ' · ' + esc(r.version) : ''}${r.device ? ' · ' + esc(r.device) : ''}${r.level ? ' · Lv ' + esc(r.level) : ''}</small><p>${esc(r.text)}</p>${r.target && r.kind === 'village_desc' ? `<button data-descdel="${esc(r.id)}">소개 글 지우기</button>` : ''}${r.photo && r.kind === 'photo' ? `<button data-photodown="${esc(r.photo)}">사진 내리기</button> <button data-photoup="${esc(r.photo)}">다시 보이기</button> ` : ''}${r.target && (r.kind === 'village_name' || r.kind === 'worker_name') ? `<button data-rename="${esc(r.id)}">${r.kind === 'village_name' ? '마을 이름 바꾸기' : '일꾼 이름 바꾸기'}</button> ` : ''}<button data-done="${esc(r.id)}">${done.has(r.id) ? '안 본 것으로' : '처리함'}</button></div></article>`;
+    const card = r => `<article class="rep ${r.hasShot ? '' : 'no'} ${done.has(r.id) ? 'ok' : ''}">${r.hasShot ? `<button class="shot" data-shot="${esc(r.id)}" aria-label="사진 크게 보기">사진 받는 중</button>` : ''}<div><b>${tag(r)} ${esc(r.village || '이름 없는 마을')}</b><small>${esc(when(r.at))}${r.version ? ' · ' + esc(r.version) : ''}${r.device ? ' · ' + esc(r.device) : ''}${r.level ? ' · Lv ' + esc(r.level) : ''}</small><p>${esc(r.text)}</p>${r.target && r.kind === 'village_desc' ? `<button data-descdel="${esc(r.id)}">소개 글 지우기</button>` : ''}${r.target && r.kind === 'sign_text' ? `<button data-signdel="${esc(r.id)}">전광판 글 지우기</button>` : ''}${r.photo && r.kind === 'photo' ? `<button data-photodown="${esc(r.photo)}">사진 내리기</button> <button data-photoup="${esc(r.photo)}">다시 보이기</button> ` : ''}${r.target && (r.kind === 'village_name' || r.kind === 'worker_name') ? `<button data-rename="${esc(r.id)}">${r.kind === 'village_name' ? '마을 이름 바꾸기' : '일꾼 이름 바꾸기'}</button> ` : ''}<button data-done="${esc(r.id)}">${done.has(r.id) ? '안 본 것으로' : '처리함'}</button></div></article>`;
     const range = a => { const t = a.map(r => new Date(r.at).getTime()).sort((x, y) => x - y); return t.length > 1 ? `${hm(t[0])} ~ ${hm(t[t.length - 1])}` : hm(t[0]); };
     const vers = a => { const v = [...new Set(a.map(r => r.version).filter(Boolean))].sort(); return v.length ? ' · ' + (v.length > 1 ? `${v[0]}~${v[v.length - 1]}` : v[0]) : ''; };
     const gcard = (a, i) => `<article class="rep no grp ${a.every(r => done.has(r.id)) ? 'ok' : ''}"><div><b><span class="tag k-auto">자동 보고</span> ${esc(akey(a[0]))} <em class="cnt">${a.length}</em></b><small>${esc(range(a))} · 기기 ${new Set(a.map(r => r.device || r.village)).size}대${esc(vers(a))}</small><details><summary>하나씩 보기</summary><ul>${a.slice(0, 50).map(r => `<li>${esc(when(r.at))} · ${esc(r.village || '이름 없는 마을')}${r.device ? ' · ' + esc(r.device) : ''}<br>${esc(r.text)}</li>`).join('')}</ul></details>${a.some(r => !done.has(r.id)) ? `<button data-donegrp="${i}">모두 처리함</button>` : ''}</div></article>`;
@@ -399,8 +407,9 @@ const views = {
       ((hand.map(card).join('') + agroups.map(gcard).join('')) || '<p>여기에 해당하는 제보가 없어요.</p>');
   },
   values: () => `<div class="bar two"><input id="q" type="search" placeholder="밀, 은행, 출석… 이름으로 찾기" aria-label="찾기" value="${esc(q)}"></div><div class="seg" role="group" aria-label="보기"><button data-only="1" aria-pressed="${only}">바뀐 값만 ${Object.keys(st.values).length}</button><button data-only="" aria-pressed="${!only}">전체</button></div>${only || q ? '' : `<div class="chips">${Object.entries(cat.tables).filter(([k]) => k !== 'gift').map(([k, t]) => `<button data-tb="${k}" aria-pressed="${k === table}">${esc(t.name)}</button>`).join('')}</div>`}${!only && !q && hasLong(table) ? `<div class="seg" role="group" aria-label="칸"><button data-vm="num" aria-pressed="${vmode === 'num'}">숫자</button><button data-vm="text" aria-pressed="${vmode === 'text'}">이름·설명·대사</button></div>` : ''}<details class="hd2"><summary>도움말</summary><p class="hint">칸을 고치면 주황색이 되고 아래에 원래 값이 나와요. 칸을 비우면 원래 값으로 돌아가요. 가공품 값은 작물 값을 자동으로 따라가요.</p></details><div id="list"></div>${histCard()}`,
-  events: () => `${srv.pre && srv.pre.state ? `<p class="hint">[나에게만 먼저] ${when(srv.pre.at)}에 저장한 것이 있어요 <button id="loadpre" class="lk">그대로 불러오기</button></p>` : ''}<p class="hint">시간은 한국 시간이에요. 이벤트가 끝나면 값이 저절로 돌아와요.</p><datalist id="items">${cat.rows.filter(r => ['item', 'crop', 'gift'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist><datalist id="gifts">${cat.rows.filter(r => ['item', 'crop', 'gift', 'facility'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}<option value="boost_ticket">힘내기 30분 이용권</option></datalist><datalist id="auccur"><option value="gold">골드</option><option value="gems">보석</option>${cat.rows.filter(r => ['item', 'crop'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist>${attBase()}${foldBar('events')}${timeline(st.events.filter(e => phase('events', e) === evf.events), '이벤트 기간')}<h2>이벤트 ${st.events.length ? `<small>${st.events.length}개</small>` : ''}</h2>${st.events.map((e, i) => `${foldHead('events', e, '이름 없는 이벤트', span(e))}<fieldset><legend>기본</legend>${inp('events', i, 'title', '이름 (로비에 보여요)', 'text', 'maxlength="30"')}${inp('events', i, 'from', '시작', 'datetime-local')}${inp('events', i, 'until', '끝', 'datetime-local')}<label class="ck"><input type="checkbox" data-a="events" data-i="${i}" data-f="push" ${e.push === false ? '' : 'checked'}>시작할 때 폰 알림 (모두에게 '${esc(e.title || '이벤트')} 시작!')</label></fieldset>${newsBox('events', i)}<fieldset><legend>효과</legend>${inp('events', i, 'cropMult', '작물 파는 값 배율 (1 = 그대로)', 'number', 'min="0.1" max="5" step="0.1"')}</fieldset><fieldset><legend>출석 보상 (0 = 7일 표 그대로)</legend>${inp('events', i, 'attGems', '평소 보석', 'number', 'min="0"')}${inp('events', i, 'attWeek', '7일째 보석', 'number', 'min="0"')}${inp('events', i, 'attItem', '선물 아이템 (이름으로 찾기)', 'text', 'list="items"')}${inp('events', i, 'attCount', '선물 개수', 'number', 'min="0" max="99"')}</fieldset>${togBox(e, i)}<fieldset><legend>놀이마당 첫 도전 (비우면 없음)</legend><p class="hint w">기간 안에 게임마다 처음 한 판을 끝내면 보석이 우체통으로 가요. 한 사람이 게임마다 한 번만 받아요. 앱 1.0.13부터.</p>${inp('events', i, 'playGems', '게임마다 줄 보석', 'number', 'min="0" max="50"')}</fieldset>${aucBox(e, i)}${aqBox(e, i)}<button data-del="events" data-i="${i}">이벤트 지우기</button></details>`).join('')}<button id="add" class="go">+ 이벤트 만들기</button>`,
+  events: () => `${srv.pre && srv.pre.state ? `<p class="hint">[나에게만 먼저] ${when(srv.pre.at)}에 저장한 것이 있어요 <button id="loadpre" class="lk">그대로 불러오기</button></p>` : ''}<p class="hint">시간은 한국 시간이에요. 이벤트가 끝나면 값이 저절로 돌아와요.</p><datalist id="items">${cat.rows.filter(r => ['item', 'crop', 'gift'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist><datalist id="gifts">${cat.rows.filter(r => ['item', 'crop', 'gift', 'facility'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}<option value="boost_ticket">힘내기 30분 이용권</option></datalist><datalist id="auccur"><option value="gold">골드</option><option value="gems">보석</option>${cat.rows.filter(r => ['item', 'crop'].includes(r.t)).map(r => `<option value="${esc(r.i)}">${esc(r.n)}</option>`).join('')}</datalist>${foldBar('events')}${timeline(st.events.filter(e => phase('events', e) === evf.events), '이벤트 기간')}<h2>이벤트 ${st.events.length ? `<small>${st.events.length}개</small>` : ''}</h2>${st.events.map((e, i) => `${foldHead('events', e, '이름 없는 이벤트', span(e))}<fieldset><legend>기본</legend>${inp('events', i, 'title', '이름 (로비에 보여요)', 'text', 'maxlength="30"')}${inp('events', i, 'from', '시작', 'datetime-local')}${inp('events', i, 'until', '끝', 'datetime-local')}<label class="ck"><input type="checkbox" data-a="events" data-i="${i}" data-f="push" ${e.push === false ? '' : 'checked'}>시작할 때 폰 알림 (모두에게 '${esc(e.title || '이벤트')} 시작!')</label></fieldset>${newsBox('events', i)}<fieldset><legend>효과</legend>${inp('events', i, 'cropMult', '작물 파는 값 배율 (1 = 그대로)', 'number', 'min="0.1" max="5" step="0.1"')}</fieldset><fieldset><legend>출석 보상 (0 = 7일 표 그대로)</legend>${inp('events', i, 'attGems', '평소 보석', 'number', 'min="0"')}${inp('events', i, 'attWeek', '7일째 보석', 'number', 'min="0"')}${inp('events', i, 'attItem', '선물 아이템 (이름으로 찾기)', 'text', 'list="items"')}${inp('events', i, 'attCount', '선물 개수', 'number', 'min="0" max="99"')}</fieldset>${togBox(e, i)}<fieldset><legend>놀이마당 첫 도전 (비우면 없음)</legend><p class="hint w">기간 안에 게임마다 처음 한 판을 끝내면 보석이 우체통으로 가요. 한 사람이 게임마다 한 번만 받아요. 앱 1.0.13부터.</p>${inp('events', i, 'playGems', '게임마다 줄 보석', 'number', 'min="0" max="50"')}</fieldset>${aucBox(e, i)}${aqBox(e, i)}<button data-del="events" data-i="${i}">이벤트 지우기</button></details>`).join('')}<button id="add" class="go">+ 이벤트 만들기</button>${attBase()}`,
   villages: () => villView(),
+  play: () => playView(),
   testers: () => testView(),
   balance: () => balView(),
   players: () => `<p class="hint">설정 화면의 문의 ID나 친구 코드(마을이름#1234)로 찾아요. 선물은 [공지]에서 '받는 사람'에 ID를 넣어 보내요.</p><div class="bar"><input id="pq" type="search" placeholder="문의 ID 또는 마을이름#1234" aria-label="플레이어 찾기"><button id="find" class="go">찾기</button></div>${findMsg ? `<p class="bad">${esc(findMsg)}</p>` : ''}${found ? `<div class="tiles">${[['마을', found.village || found.code || '—'], ['레벨', 'Lv ' + found.lv], ['평원 회관', (found.hall || 0) + '단계'], ['사막 회관', found.dh ? found.dh + '단계' : '—'], ['골드', found.gold >= 0 ? Number(found.gold).toLocaleString('ko-KR') + 'G' : '— (1.0.1부터)'], ['보석', found.gems], ['마지막 접속', found.last || '—'], ['처음 접속', found.first || '—'], ['앱 버전', (found.ver || '—') + ' · ' + (found.os || '')], ['튜토리얼', found.funnel + '번째 메인']].map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div><p class="hint">ID: ${esc(found.id)}</p><button data-gift="${esc(found.id)}">이 사람에게 선물 공지 쓰기</button> <button data-rename-p="${esc(found.id)}">마을 이름 바꾸기</button>` : ''}`,
@@ -458,7 +467,7 @@ function togBox(e, i) {
 }
 function attBase() {
   const ds = attDays();
-  return `<section class="card"><h3>출석 보상 7일 표 <small>이벤트가 없는 날</small></h3><div class="tw"><table class="vt att"><thead><tr><th class="sn">날</th><th>보석</th><th>아이템 (이름으로 찾기)</th><th>개수</th></tr></thead><tbody>${ds.map((x, d) => `<tr><th class="sn"><b>${d + 1}일째</b></th><td><input type="number" data-att="${d}.gems" aria-label="${d + 1}일째 보석" value="${x.gems == null ? '' : esc(x.gems)}" placeholder="${esc(cfgOf(d === 6 ? 'attendanceWeekGems' : 'attendanceGems'))} (기본)" min="0" max="300"></td><td class="tx"><input type="text" data-att="${d}.item" aria-label="${d + 1}일째 아이템" value="${esc(x.item || '')}" list="items" placeholder="없음">${x.item ? `<small>${esc(itemName(x.item))}</small>` : ''}</td><td><input type="number" data-att="${d}.count" aria-label="${d + 1}일째 개수" value="${esc(x.count || 0)}" min="0" max="99"></td></tr>`).join('')}</tbody></table></div><p class="hint">보석 칸을 비우면 기본값이에요. 보석 0 + 아이템이면 보석 대신 아이템을 줘요. 이벤트 기간엔 이벤트에 적은 보석·아이템이 이 표를 덮어요.</p></section>`;
+  return `<details class="card fold" data-fold="attbase" ${openC.has('attbase') ? 'open' : ''}><summary><h3>출석 보상 7일 표</h3><small>이벤트가 없는 날</small></summary><div class="tw"><table class="vt att"><thead><tr><th class="sn">날</th><th>보석</th><th>아이템 (이름으로 찾기)</th><th>개수</th></tr></thead><tbody>${ds.map((x, d) => `<tr><th class="sn"><b>${d + 1}일째</b></th><td><input type="number" data-att="${d}.gems" aria-label="${d + 1}일째 보석" value="${x.gems == null ? '' : esc(x.gems)}" placeholder="${esc(cfgOf(d === 6 ? 'attendanceWeekGems' : 'attendanceGems'))} (기본)" min="0" max="300"></td><td class="tx"><input type="text" data-att="${d}.item" aria-label="${d + 1}일째 아이템" value="${esc(x.item || '')}" list="items" placeholder="없음">${x.item ? `<small>${esc(itemName(x.item))}</small>` : ''}</td><td><input type="number" data-att="${d}.count" aria-label="${d + 1}일째 개수" value="${esc(x.count || 0)}" min="0" max="99"></td></tr>`).join('')}</tbody></table></div><p class="hint">보석 칸을 비우면 기본값이에요. 보석 0 + 아이템이면 보석 대신 아이템을 줘요. 이벤트 기간엔 이벤트에 적은 보석·아이템이 이 표를 덮어요.</p></details>`;
 }
 // 1.0.1 [마을] 탭: 최근 접속 마을(둘러보기 풀, 최대 200곳) + 앱 안에 든 더미 마을
 let villRefs = [];
@@ -523,6 +532,68 @@ function testView() {
   <div class="bar"><button id="tcopy" ${testersL.length ? '' : 'disabled'}>이메일 모두 복사</button> <button id="trfresh" class="lk">다시 받기</button></div>
   ${testersL.length ? `<div class="tw"><table class="vt"><thead><tr><th>이메일</th><th>추천 코드</th><th>신청 시각</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p>새 신청이 없어요.</p>'}`;
 }
+// 12/28 [마을] 찾기: 이름 일부·#숫자·ID — 치는 대로 바로 걸러짐 (띄어쓰기·대소문자·끝 '마을'은 안 따짐)
+const vNorm = s => String(s || '').toLowerCase().replace(/\s+/g, ''), vKey = r => vNorm(r.code) + ' ' + String(r.id || '').toLowerCase();
+const vMatch = (key, f) => { const k = vNorm(f), short = k.length > 2 && k.endsWith('마을') ? k.slice(0, -2) : k; return !k || key.includes(k) || key.includes(short); };
+const vHit = r => vMatch(vKey(r), vfind);
+const vfText = n => `'${esc(vfind)}' ${n}곳${n ? '' : vf === 'all' ? ' · 최근 접속한 200곳 안에 없어요' : " · 보기를 '모두'로 바꿔 보세요"}`;
+document.addEventListener('input', e => {
+  if (e.target.id !== 'vfind') return; vfind = e.target.value.trim(); let n = 0;
+  document.querySelectorAll('[data-vk]').forEach(x => { const on = vMatch(x.dataset.vk, vfind); x.hidden = !on; if (on) n++; });
+  const p = $('#vfn'); p.hidden = !vfind; p.innerHTML = vfText(n);
+});
+// ---- 12/28 [플레이 시간] (12/22 시안): 서버 push.js가 매시 정각에 마을마다 늘어난 플레이 시간을 날짜별로 쌓음
+let ptm = null, ptmBusy = false, ptmErr = '', prange = 7, pone = '';
+async function loadPtm() {
+  if (ptmBusy) return; ptmBusy = true; ptmErr = ''; if (tab === 'play') render();
+  try { ptm = await call('push', { action: 'play' }); ptm.got = Date.now(); } catch (e) { ptmErr = e.message; }
+  ptmBusy = false; if (tab === 'play') render();
+}
+const phr = s => { const h = s / 3600; return h >= 10 ? Math.round(h) + '시간' : h >= 1 ? h.toFixed(1) + '시간' : Math.round(s / 60) + '분'; };
+const pday = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const pname = id => ((ptm.names[id] || '').split('#')[0] || id.slice(0, 6)).replace(/(.{2,})마을$/, '$1');
+// 날짜별 [합계 초, 플레이한 마을 수] — 1분도 안 한 마을은 안 셈, 기록이 시작된 날부터 빈 날도 0으로
+function playDays() {
+  const ds = Object.keys(ptm.days).sort(); if (!ds.length) return [];
+  const out = []; for (let d = ds[0]; d <= ptm.today; d = pday(d, 1)) { const v = Object.values(ptm.days[d] || {}).filter(x => x >= 60); out.push({ d, sum: v.reduce((a, b) => a + b, 0), n: v.length }); }
+  return out;
+}
+const pavg = l => { const n = l.reduce((a, x) => a + x.n, 0); return n ? l.reduce((a, x) => a + x.sum, 0) / n : 0; };
+function playLine(list, val, tipOf, label) {   // 선 하나 (제목이 이름표) · 누르거나 올리면 그날 숫자
+  const V = innerWidth < 760 ? 360 : 600, L = 40, R = V - 14, T = 16, B = 186, n = list.length, hs = list.map(x => val(x) / 3600), s = step(Math.max(1, ...hs) / 3), top = s * 3;
+  const x = i => n > 1 ? L + (R - L) * i / (n - 1) : (L + R) / 2, y = v => B - (B - T) * v / top, w = n > 1 ? (R - L) / (n - 1) : R - L, m = Math.floor((n - 1) / 2), last = d => d === ptm.today ? '오늘' : md2(d);
+  return `<p class="ltip">${tipOf(list[n - 1])}</p><svg class="lc" viewBox="0 0 ${V} 214" width="100%" role="img" aria-label="${label}">
+    ${[0, 1, 2, 3].map(j => `<line class="${j ? 'gl' : 'base'}" x1="${L}" x2="${R}" y1="${y(s * j)}" y2="${y(s * j)}"/><text x="${L - 8}" y="${y(s * j) + 4}" text-anchor="end">${+(s * j).toFixed(1)}h</text>`).join('')}
+    <polyline class="la" points="${hs.map((h, i) => `${x(i).toFixed(1)},${y(h).toFixed(1)}`).join(' ')}"/><line class="xh" x1="${x(n - 1)}" x2="${x(n - 1)}" y1="${T}" y2="${B}"/>
+    ${n <= 31 ? hs.map((h, i) => `<circle class="da" cx="${x(i)}" cy="${y(h)}" r="3"/>`).join('') : ''}
+    <text x="${n > 1 ? L : x(0)}" y="206" ${n > 1 ? '' : 'text-anchor="middle"'}>${last(list[0].d)}</text>${n > 2 ? `<text x="${x(m)}" y="206" text-anchor="middle">${md2(list[m].d)}</text>` : ''}${n > 1 ? `<text x="${R}" y="206" text-anchor="end">${last(list[n - 1].d)}</text>` : ''}
+    ${list.map((d, i) => `<rect data-ptip="${esc(tipOf(d))}" data-x="${x(i)}" x="${x(i) - w / 2}" y="0" width="${w}" height="${B}" fill="transparent"/>`).join('')}</svg>`;
+}
+function ptip(e) { const r = e.target.closest && e.target.closest('[data-ptip]'); if (!r) return; const g = r.ownerSVGElement, l = g.querySelector('.xh'); l.setAttribute('x1', r.dataset.x); l.setAttribute('x2', r.dataset.x); g.previousElementSibling.textContent = r.dataset.ptip; }
+document.addEventListener('pointermove', ptip); document.addEventListener('pointerdown', ptip);
+const pcut = l => prange ? l.slice(-prange) : l;
+function playOne() {
+  const f = vNorm(pone); if (!f) return '<p class="hint">마을 이름을 치면 그 마을의 날짜별 시간이 나와요.</p>';
+  const ids = Object.keys(ptm.names).filter(id => vMatch(vNorm(ptm.names[id]) + ' ' + id.toLowerCase(), pone));
+  if (!ids.length) return `<p class="hint">'${esc(pone)}' 기록이 없어요. (기록을 시작한 뒤 플레이한 마을만 나와요)</p>`;
+  const id = ids.find(i => vNorm(pname(i)) === f || vNorm(pname(i)) + '마을' === f) || ids[0], l = pcut(playDays()).map(x => ({ d: x.d, s: (ptm.days[x.d] || {})[id] || 0 })), on = l.filter(x => x.s >= 60).map(x => x.s), sum = l.reduce((a, x) => a + x.s, 0);
+  return `<p class="hint"><b>${esc(ptm.names[id] || id)}</b>${ids.length > 1 ? ` (비슷한 이름 ${ids.length}곳 · #숫자까지 치면 정확해요)` : ''} · ${on.length}일 플레이${on.length ? ` · 하루 ${on.length > 1 ? phr(Math.min(...on)) + ' ~ ' : ''}${phr(Math.max(...on))} · 합계 ${phr(sum)}` : ''}</p>` + playLine(l, x => x.s, x => `${md2(x.d)} · ${phr(x.s)}`, '고른 마을의 하루 플레이 시간');
+}
+function playView() {
+  if (!ptm && !ptmBusy && !ptmErr) loadPtm();
+  if (!ptm) return `<p class="${ptmErr ? 'bad' : 'hint'}">${esc(ptmErr || '불러오는 중…')}</p>${ptmErr ? '<button id="pfresh">다시 받기</button>' : ''}`;
+  const all = playDays(), re = `<button id="pfresh" class="lk" ${ptmBusy ? 'disabled' : ''}>${ptmBusy ? '받는 중…' : '다시 받기'}</button> <small class="hint">받은 시각 ${hm(ptm.got)}</small>`;
+  if (!all.length) return `<p class="hint">기록을 막 시작했어요. 매시 정각에 쌓이니 조금 뒤에 다시 봐 주세요.</p>${re}`;
+  const yd = pday(ptm.today, -1), y = all.find(x => x.d === yd), day = y && y.n ? yd : ptm.today, dn = day === yd ? '어제' : '오늘', D = all.find(x => x.d === day), l = pcut(all), rn = prange ? prange + '일' : '전체';
+  const top = Object.entries(ptm.days[day] || {}).filter(x => x[1] >= 60).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  return `<div class="chips">${[[7, '7일'], [30, '30일'], [0, '전체']].map(([k, t]) => `<button data-prange="${k}" aria-pressed="${prange === k}">${t}</button>`).join('')}</div>
+    <div class="tiles t3"><div><small>${dn} 하루 평균</small><b>${phr(pavg([D]))}</b></div><div><small>${dn} 플레이한 마을</small><b>${D.n}곳</b></div><div><small>${rn} 평균</small><b>${phr(pavg(l))}</b></div></div>
+    <div class="card"><h3>하루 평균 플레이 시간 <small>그날 플레이한 마을 기준</small></h3>${playLine(l, x => pavg([x]), x => `${md2(x.d)} · 평균 ${phr(pavg([x]))} · ${x.n}곳`, '하루 평균 플레이 시간')}</div>
+    <div class="card ptop"><h3>${dn} 많이 한 마을</h3>${top.length ? hbar(top.map(([id, s]) => [pname(id), s]), phr) : '<p class="hint">아직 없어요.</p>'}</div>
+    <div class="card"><h3>마을 하나 보기</h3><div class="bar"><input id="pone" type="search" placeholder="마을 이름이나 #숫자" aria-label="마을 하나 보기" value="${esc(pone)}"></div><div id="poneOut">${playOne()}</div></div>
+    <p class="hint">${md2(all[0].d)}부터 쌓은 기록이에요 (한국 날짜 · 운영자 빼고 · 1분 넘게 한 마을만). 게임이 30분에 한 번 알려 줘서 자정 앞뒤 몇십 분은 다음 날에 들어갈 수 있어요. ${re}</p>`;
+}
+document.addEventListener('input', e => { if (e.target.id !== 'pone') return; pone = e.target.value.trim(); $('#poneOut').innerHTML = playOne(); });
 async function loadVill() {
   if (villBusy) return; villBusy = true; villErr = ''; if (tab === 'villages') render();
   try { const r = await call('social', { action: 'admin_villages' }); vill = (r.rows || []).filter(x => !x.dummy); /* 12/13 더미 마을은 아예 빼고 봄 */ villRefs = r.refs || []; villAt = Date.now(); }
@@ -564,8 +635,8 @@ function villView() {
     return `<br><small class="hint">${out.slice(-4).join(' · ')}</small>`;
   };
   const fb = (k, l) => `<button data-vf="${k}" aria-pressed="${vf === k}">${l}</button>`, sb = (k, l) => `<button data-vs="${k}" aria-pressed="${vs === k}">${l}</button>`;
-  return `<p class="hint"><span class="dot on"></span> 지금 플레이 중 <b>${on}곳</b> · 플레이어 <b>${real}곳</b>${nbN ? ` · 마을 만들기 전 ${nbN}곳` : ''}</p><details class="hd2"><summary>도움말 · 나쁜 일 횟수</summary><p class="hint"><span class="dot on"></span> = 2분 30초 안에 게임을 하고 있었음 · 플레이어 = 운영자 빼고, 최근에 접속한 순서로 최대 200곳 · 마을 만들기 전 = 맨 아래, 이름 짓기 전에 나감. 골드·버전은 1.0.1부터, 플레이 시간은 1.0.2부터 접속하면 채워져요 (30분에 한 번 · 예전 마을의 '가입'은 1.0.2로 처음 들어간 날부터).</p>${evLine}</details><div class="vbar"><small class="vl">보기</small><span class="seg">${fb('all', '모두')}${fb('on', '플레이 중')}${fb('real', '운영자 빼고')}${fb('odd', `⚠ 이상한 마을 ${oddN}`)}${fb('dv', `📱 같은 폰 ${dvN}`)}</span> <small class="vl">순서</small><span class="seg">${sb('val', '마을 가치')}${sb('gold', '골드')}${sb('hall', '평원 회관')}${sb('dh', '사막 회관')}${sb('lv', '레벨')}${sb('pt', '플레이 시간')}${sb('cr', '오래된 마을')}${sb('at', '최근 접속')}</span> <button id="vfresh" class="lk" ${villBusy ? 'disabled' : ''}>${villBusy ? '받는 중…' : '다시 받기'}</button> <small class="hint">${villAt ? '받은 시각 ' + hm(villAt) : ''}</small></div>
-    <div class="tw"><table class="vt"><thead><tr><th class="sn">마을</th><th>구분</th><th>마을 가치</th><th>평원 회관</th><th>사막 회관</th><th>레벨</th><th>골드</th><th>플레이</th><th>마지막 접속</th><th>앱 버전</th></tr></thead><tbody>${rs.map(r => `<tr><th class="sn">${r.dummy ? '' : `<span class="dot${r.on ? ' on' : ''}" title="${r.on ? '지금 플레이 중' : '플레이 중 아님'}"></span>`}<b>${esc(r.code)}</b>${odd(r) ? `<br><small class="bad">⚠ ${r.odd.map(x => esc(x.why) + (x.hard ? ' (순위에서 뺌)' : '')).join('<br>⚠ ')}</small>` : ''}${r.dummy ? '' : `<small><button class="lk" data-pfind="${esc(r.id)}">자세히</button> <button class="lk" data-tester="${esc(r.id)}" data-tname="${esc(r.code)}">${(st.settings.testers || []).some(x => x.id === r.id) ? '테스터 ✔' : '테스터로'}</button></small>`}${r.sameDv > 1 ? `<br><small class="bad">📱 같은 폰 마을 ${r.sameDv}곳 (서로 준 하트는 안 셈)</small>` : ''}${evOf(r) ? `<br><small class="hint">${evOf(r)}</small>` : ''}</th><td>${kind(r)}</td><td>${n(r.val)}G</td><td>${r.hall || 0}단계</td><td>${r.dh ? r.dh + '단계' : '—'}</td><td>Lv ${r.lv || 0}</td><td>${r.gold >= 0 ? n(r.gold) + 'G' : '—'}</td><td>${play(r)}</td><td>${r.dummy ? '—' : ago(r.at)}</td><td>${esc(r.ver || '—')}</td></tr>`).join('')}</tbody></table></div>` + refTable();
+  return `<div class="bar"><input id="vfind" type="search" placeholder="마을 이름이나 #숫자로 찾기" aria-label="마을 찾기" value="${esc(vfind)}"></div><p class="hint" id="vfn" ${vfind ? '' : 'hidden'}>${vfText(rs.filter(vHit).length)}</p><p class="hint"><span class="dot on"></span> 지금 플레이 중 <b>${on}곳</b> · 플레이어 <b>${real}곳</b>${nbN ? ` · 마을 만들기 전 ${nbN}곳` : ''}</p><details class="hd2"><summary>도움말 · 나쁜 일 횟수</summary><p class="hint"><span class="dot on"></span> = 2분 30초 안에 게임을 하고 있었음 · 플레이어 = 운영자 빼고, 최근에 접속한 순서로 최대 200곳 · 마을 만들기 전 = 맨 아래, 이름 짓기 전에 나감. 골드·버전은 1.0.1부터, 플레이 시간은 1.0.2부터 접속하면 채워져요 (30분에 한 번 · 예전 마을의 '가입'은 1.0.2로 처음 들어간 날부터).</p>${evLine}</details><div class="vbar"><small class="vl">보기</small><span class="seg">${fb('all', '모두')}${fb('on', '플레이 중')}${fb('real', '운영자 빼고')}${fb('odd', `⚠ 이상한 마을 ${oddN}`)}${fb('dv', `📱 같은 폰 ${dvN}`)}</span> <small class="vl">순서</small><span class="seg">${sb('val', '마을 가치')}${sb('gold', '골드')}${sb('hall', '평원 회관')}${sb('dh', '사막 회관')}${sb('lv', '레벨')}${sb('pt', '플레이 시간')}${sb('cr', '오래된 마을')}${sb('at', '최근 접속')}</span> <button id="vfresh" class="lk" ${villBusy ? 'disabled' : ''}>${villBusy ? '받는 중…' : '다시 받기'}</button> <small class="hint">${villAt ? '받은 시각 ' + hm(villAt) : ''}</small></div>
+    <div class="tw"><table class="vt"><thead><tr><th class="sn">마을</th><th>구분</th><th>마을 가치</th><th>평원 회관</th><th>사막 회관</th><th>레벨</th><th>골드</th><th>플레이</th><th>마지막 접속</th><th>앱 버전</th></tr></thead><tbody>${rs.map(r => `<tr data-vk="${esc(vKey(r))}" ${vHit(r) ? '' : 'hidden'}><th class="sn">${r.dummy ? '' : `<span class="dot${r.on ? ' on' : ''}" title="${r.on ? '지금 플레이 중' : '플레이 중 아님'}"></span>`}<b>${esc(r.code)}</b>${odd(r) ? `<br><small class="bad">⚠ ${r.odd.map(x => esc(x.why) + (x.hard ? ' (순위에서 뺌)' : '')).join('<br>⚠ ')}</small>` : ''}${r.dummy ? '' : `<small><button class="lk" data-pfind="${esc(r.id)}">자세히</button> <button class="lk" data-tester="${esc(r.id)}" data-tname="${esc(r.code)}">${(st.settings.testers || []).some(x => x.id === r.id) ? '테스터 ✔' : '테스터로'}</button></small>`}${r.sameDv > 1 ? `<br><small class="bad">📱 같은 폰 마을 ${r.sameDv}곳 (서로 준 하트는 안 셈)</small>` : ''}${evOf(r) ? `<br><small class="hint">${evOf(r)}</small>` : ''}</th><td>${kind(r)}</td><td>${n(r.val)}G</td><td>${r.hall || 0}단계</td><td>${r.dh ? r.dh + '단계' : '—'}</td><td>Lv ${r.lv || 0}</td><td>${r.gold >= 0 ? n(r.gold) + 'G' : '—'}</td><td>${play(r)}</td><td>${r.dummy ? '—' : ago(r.at)}</td><td>${esc(r.ver || '—')}</td></tr>`).join('')}</tbody></table></div>` + refTable();
 }
 async function findPlayer() {
   const v = ($('#pq')?.value || '').trim(); if (!v) return;
@@ -586,6 +657,14 @@ async function descDelAsk(id) {
   const r = reports.find(x => x.id === id), target = r ? r.target : id;
   if (!confirm('이 마을의 소개 글을 지울까요? (3번 지워지면 더 못 써요)')) return;
   try { const x = await call('admin', { action: 'desc_del', json: J({ id: target }) }); note = `지웠어요 (이 사람 ${x.n}번째)`; if (r) { done.add(r.id); call('admin', { action: 'done', json: J([...done]) }).catch(() => {}); } }
+  catch (e) { note = e.message; }
+  render();
+}
+// 1.1 전광판 글 신고 → 지우기 (그 사람이 다음에 켤 때 지워짐)
+async function signDelAsk(id) {
+  const r = reports.find(x => x.id === id); if (!r) return;
+  if (!confirm('이 마을의 전광판 글을 모두 지울까요? (그 사람이 다음에 켤 때 지워져요)')) return;
+  try { await call('admin', { action: 'rename', json: J({ id: r.target, sign: 1 }) }); note = '지우게 했어요'; done.add(r.id); call('admin', { action: 'done', json: J([...done]) }).catch(() => {}); }
   catch (e) { note = e.message; }
   render();
 }
@@ -659,6 +738,8 @@ document.addEventListener('click', async e => {
   else if (d.ptcopy) { st.arcade.w[playWk(1)] = playOf(0); touch(); render(); }
   else if (d.ptprev) { const ts = playOf(+d.ptprev), g = $('#dlg'); g.className = '';
     g.innerHTML = `<h2>주간 보상</h2><p class="hint">${LiveCore.playDates(playWk(+d.ptprev))}</p><ul>${ts.map((x, n) => `<li><b>${playRange(ts, n)}</b> ${esc([x.title && `칭호 [${itemName('title:' + x.title).replace('칭호 ', '')}]`, x.gems && `보석 ${x.gems}`, x.item && `${itemName(x.item)} ${x.count}`, x.item2 && `${itemName(x.item2)} ${x.count2}`].filter(Boolean).join(' · ') || '없음')}</li>`).join('')}</ul><div class="acts"><button data-close>닫기</button></div>`; g.showModal(); }
+  else if (d.ptpick) { const [i, g] = d.ptpick.split('.'), wk = playWk(+i), a = (Array.isArray(st.arcade.g[wk]) ? st.arcade.g[wk] : LiveCore.playGames(st.arcade.g, wk)).slice(); st.arcade.g[wk] = a.includes(g) ? a.filter(x => x !== g) : a.concat(g); touch(); render(); }
+  else if (d.ptauto) { delete st.arcade.g[playWk(+d.ptauto)]; touch(); render(); }
   else if (d.ptgame) { playGame = d.ptgame; render(); }
   else if (t.id === 'ptfresh') { play = null; playErr = ''; render(); }
   else if (d.ptout) { if (!confirm(`${PLAY[playGame]} 순위에서 이 기록을 뺄까요? 이번 주에는 이 게임 순위에 다시 못 올라와요.`)) return; t.disabled = true; try { play = await call('arcade', { action: 'admin_remove', game: playGame, to: d.ptout }); } catch (er) { alert(er.message); } render(); }
@@ -689,6 +770,8 @@ document.addEventListener('click', async e => {
   else if (d.tdone && t.dataset.armed !== '1') { document.querySelectorAll('[data-tdone][data-armed="1"]').forEach(b => { b.dataset.armed = ''; b.textContent = '넣음'; }); t.dataset.armed = '1'; t.textContent = '콘솔에 넣었어요 (지우기)'; }   // 12/16 한 번 눌러 실수로 지우지 않게 (복구 안 됨)
   else if (d.tdone) { t.disabled = true; try { await call('tester', { action: 'done', email: d.tdone }); testersL = testersL.filter(x => x.e !== d.tdone); render(); } catch (er) { alert(er.message); t.disabled = false; } }
   else if (t.id === 'vfresh') { villErr = ''; loadVill(); }   // 1.0.1 [마을]
+  else if (t.id === 'pfresh') { ptmErr = ''; loadPtm(); }   // 12/28 [플레이 시간]
+  else if (d.prange) { prange = +d.prange; render(); }
   else if (d.vf) { vf = d.vf; render(); }
   else if (d.vs) { vs = d.vs; render(); }
   else if (d.aucx) aucCancelAsk(d.aucx, d.who || '');   // 1.0.3 경매 취소
@@ -696,6 +779,7 @@ document.addEventListener('click', async e => {
   else if (d.tester) { const a = st.settings.testers = (st.settings.testers || []).slice(), i = a.findIndex(x => x.id === d.tester); if (i >= 0) a.splice(i, 1); else a.push({ id: d.tester, name: d.tname || '' }); touch(); render(); }   // 1.0.3 테스터만 최소 버전
   else if (d.tdel) { st.settings.testers = (st.settings.testers || []).filter(x => x.id !== d.tdel); touch(); render(); }
   else if (d.descdel) { descDelAsk(d.descdel); }
+  else if (d.signdel) { signDelAsk(d.signdel); }
   else if (d.photodown || d.photoup) {   // 1.0.11 사진 신고: 내리기(남에게 숨김) / 다시 보이기(신고 수 0부터)
     const k = d.photodown || d.photoup, down = !!d.photodown;
     if (!confirm(down ? '이 사진을 다른 사람에게 안 보이게 할까요?' : '이 사진을 다시 보이게 할까요? (신고 수는 0부터)')) return;
@@ -707,6 +791,6 @@ document.addEventListener('click', async e => {
   else if (d.gift) { const id = Date.now().toString(36); st.notices.push({ id, title: '선물이 도착했어요', text: '', from: day(0), until: day(7), gold: 0, gems: 0, item: '', count: 0, to: d.gift }); tab = 'notices'; touch(); render(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pq') findPlayer(); });
-let rsz = 0; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (tab === 'dash' && cat) render(); }, 300); });   // 12/9 그래프 폭
+let rsz = 0; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if ((tab === 'dash' || (tab === 'play' && document.activeElement?.id !== 'pone')) && cat) render(); }, 300); });   // 12/9 그래프 폭
 start();   // v0.18.64 저장된 세션이 있으면 로그인 없이
 }

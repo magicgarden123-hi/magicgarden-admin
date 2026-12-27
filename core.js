@@ -27,6 +27,27 @@ const playWeek = t => Math.floor(((t || Date.now()) / 36e5 + 9 + 72) / 168);
 const playTiers = (w, wk) => { const k = Object.keys(w || {}).map(Number).filter(n => n <= wk && Array.isArray(w[n]) && w[n].length).sort((a, b) => b - a)[0]; return JSON.parse(JSON.stringify(k === undefined ? PLAY_TIERS : w[k])); };
 const playDates = wk => { const f = d => { const x = new Date((wk * 7 - 3 + d) * 864e5); return `${x.getUTCMonth() + 1}월 ${x.getUTCDate()}일`; }; return `${f(0)}(월) ~ ${f(6)}(일)`; };
 
+// 1.1 이번 주 세 게임: 고른 것(arcade.g[주]) → 셈 (서버 arcade.js gamesOf·weekPick과 숫자까지 같게)
+const GAMES = ['box', 'guard', 'night', 'stack', 'camel', 'bus'], PLAY_NAMES = { box: '와르르 수확상자', guard: '내 밭을 지켜줘!', night: '오늘도 무사히', stack: '차곡차곡 수확탑', camel: '껑충껑충 낙타', bus: '어서 타세요!' };
+const OLD3 = ['box', 'guard', 'night'];
+const okPick = l => Array.isArray(l) && l.length === 3 && new Set(l).size === 3 && l.every(g => GAMES.includes(g));
+// 주 번호 → 그 주 세 게임 (사용자 12/26): 새 게임이 나온 첫 주(START_WEEK) = 새 셋 → 그 뒤는 무작위, 지난주 게임은 많아야 하나만 다시. picks = 운영실에서 고른 주
+//  ArcadeServer.PickOf(앱) · arcade.js · core.js 셋이 숫자까지 같게 ★ 출시할 때 START_WEEK을 게시하는 주로 셋 다 바꿀 것
+const START_WEEK = 2974, NEW3 = ['stack', 'camel', 'bus'];
+function weekPick(wk, picks) {
+  picks = picks || {}; let cur = OLD3;
+  for (let w = START_WEEK; w <= wk; w++) {
+    if (okPick(picks[w])) { cur = GAMES.filter(g => picks[w].includes(g)); continue; }
+    if (w === START_WEEK) { cur = NEW3; continue; }
+    const opts = [];
+    for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) for (let k = j + 1; k < 6; k++) { const t = [GAMES[i], GAMES[j], GAMES[k]]; if (t.filter(g => cur.includes(g)).length <= 1) opts.push(t); }
+    let s = (w * 7919 + 13) % 2147483647; for (let i = 0; i < 3; i++) s = s * 16807 % 2147483647;
+    cur = opts[s % opts.length];
+  }
+  return cur;
+}
+const playGames = (all, wk) => { all = all || {}; return okPick(all[wk]) ? GAMES.filter(g => all[wk].includes(g)) : weekPick(wk, all); };
+
 function baseOf(cat) {
   if (cat._base) return cat._base;
   const b = {};
@@ -217,7 +238,7 @@ function compile(cat, st, version) {
     // 1.0.13 놀이마당 첫 도전: 기간 안에 게임마다 처음 한 판을 끝내면 보석 (서버 arcade.js submit)
     const pg = int(e.playGems);
     if (pg < 0 || pg > 50) errs.push(nm + '놀이마당 첫 도전 보석은 0~50개예요');
-    if (pg > 0) notes.push(`${nm}놀이마당 첫 도전: 게임마다 한 번 보석 ${pg}개 (세 게임 모두 하면 ${pg * 3}개)`);
+    if (pg > 0) notes.push(`${nm}놀이마당 첫 도전: 게임마다 한 번 보석 ${pg}개 (한 주에 세 게임 모두 하면 ${pg * 3}개)`);
     if (e.push !== false && late(a) && b > Date.now() / 1000) notes.push(nm + '시작 시각이 이미 지나서 시작 폰 알림은 안 가요 (필요하면 [공지] 탭 [지금 알림 보내기])');   // 1.0.4 서버는 매시 정각, 시작 뒤 125분 안에만 보냄
     events.push(Object.assign({ id: String(e.id), title: String(e.title || '').slice(0, 30), from: a, until: b, values: patches(d), push: e.push !== false }, news(e), evDays ? { att: evDays } : {}, tog ? { tog } : {}, auc ? { auc } : {}, aq ? { aq } : {}, pg > 0 ? { play: { gems: pg } } : {}));
   }
@@ -281,6 +302,14 @@ function compile(cat, st, version) {
   });
   // 1.0.13 놀이마당 주간 보상: 순위 구간(to) 오름차순으로, 구간 밖은 보상 없음(참가 보상 X) · 보상을 아직 못 받은 사람이 있을 수 있어 지난 10주는 남김
   const play = {}, wkNow = playWeek(), PW = (st.arcade && st.arcade.w) || {}, last = Object.keys(PW).map(Number).filter(n => n <= wkNow - 10).sort((a, b) => b - a)[0];
+  // 1.1 직접 고른 이번 주·다음 주 세 게임 (지난 것도 모두 남김 — 자동으로 고르는 다음 주가 지난주 셋을 보고 정해져서, 빠지면 주 중간에 바뀜)
+  const playPick = {}, PG = (st.arcade && st.arcade.g) || {};
+  for (const k in PG) {
+    const wk = Number(k); if (!Number.isInteger(wk) || !Array.isArray(PG[k])) continue;
+    if (!okPick(PG[k])) { errs.push(`[놀이마당 ${wk === wkNow ? '이번 주' : wk === wkNow + 1 ? '다음 주' : playDates(wk)}] 게임을 꼭 셋 골라야 해요 (지금 ${PG[k].length}개)`); continue; }
+    playPick[wk] = GAMES.filter(g => PG[k].includes(g));
+    if (wk >= wkNow) notes.push(`[놀이마당 ${wk === wkNow ? '이번 주' : wk === wkNow + 1 ? '다음 주' : playDates(wk)}] 게임 — ${playPick[wk].map(g => PLAY_NAMES[g]).join(' · ')}`);
+  }
   for (const k in PW) {
     const wk = Number(k), nm = `[놀이마당 ${wk === wkNow ? '이번 주' : wk === wkNow + 1 ? '다음 주' : playDates(wk)}] `;
     if (!Number.isInteger(wk) || !Array.isArray(PW[k]) || (wk < wkNow - 10 && wk !== last)) continue;
@@ -305,7 +334,7 @@ function compile(cat, st, version) {
       notes.push(nm + (from < o.to ? `${from}~${o.to}등` : `${o.to}등`) + ' — ' + ([o.title && nmI('title:' + o.title), o.gems && `보석 ${o.gems}`, o.item && `${nmI(o.item)} ${o.count}개`, o.item2 && `${nmI(o.item2)} ${o.count2}개`].filter(Boolean).join(' · ') || '없음')); });
   }
   const sheet = { version, minAndroid: s.minAndroid || '', minIos: s.minIos || '', urlAndroid: s.urlAndroid || '', urlIos: s.urlIos || '', maintenance: !!s.maintenance, maintenanceText: String(s.maintenanceText || '').slice(0, 60), off, values: patches(ground), events, att: days,
-    arcade: { w: play },
+    arcade: { w: play, g: playPick },
     testMin: s.testMin && testers.length ? s.testMin : '', testers: s.testMin ? testers.map(x => x.id) : [] };
   // 1.0.4 친구 추천 (서버 social.js refRules가 읽음)
   const R = st.ref || {}, rn = (k, d) => R[k] === undefined || R[k] === '' ? d : Number(R[k]);
@@ -326,5 +355,5 @@ function compile(cat, st, version) {
   if (ref.off) warns.push('친구 추천 받기가 닫혀 있어요');
   return { sheet, att, notices, ww, ref, errs, warns, notes };
 }
-root.LiveCore = { compile, WW_TIER, playWeek, playTiers, playDates };
+root.LiveCore = { compile, WW_TIER, playWeek, playTiers, playDates, playGames, weekPick, PLAY_NAMES };
 })(typeof module === 'object' && module.exports ? module.exports : window);
