@@ -56,9 +56,10 @@ async function onGoogle(res) {
 async function load() {
   {
     if (!cat) {
-      const d = await call('admin_data', {}), d2 = await call('admin_data2', {}), i = await call('admin_icons', {});   // v0.18.64 값 목록 두 조각 (한 번에 셋을 부르면 'Failed to fetch' → 차례로)
-      const zip = new Blob([Uint8Array.from(atob(d.data + d2.data), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
-      cat = await new Response(zip).json(); document.documentElement.style.setProperty('--icons', `url(data:image/webp;base64,${i.data})`);
+      const part = {};   // 서버 스크립트 하나가 128KB까지라 조각으로 나뉨 (live.py와 같게) · 한 번에 부르면 'Failed to fetch' → 차례로
+      for (const k of ['admin_data', 'admin_data2', 'admin_data3', 'admin_icons', 'admin_icons2']) part[k] = (await call(k, {})).data;
+      const zip = new Blob([Uint8Array.from(atob(part.admin_data + part.admin_data2 + part.admin_data3), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
+      cat = await new Response(zip).json(); document.documentElement.style.setProperty('--icons', `url(data:image/webp;base64,${part.admin_icons + part.admin_icons2})`);
     }
     await refresh(true);
   }
