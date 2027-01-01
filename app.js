@@ -470,7 +470,7 @@ function attBase() {
   const ds = attDays();
   return `<details class="card fold" data-fold="attbase" ${openC.has('attbase') ? 'open' : ''}><summary><h3>출석 보상 7일 표</h3><small>이벤트가 없는 날</small></summary><div class="tw"><table class="vt att"><thead><tr><th class="sn">날</th><th>보석</th><th>아이템 (이름으로 찾기)</th><th>개수</th></tr></thead><tbody>${ds.map((x, d) => `<tr><th class="sn"><b>${d + 1}일째</b></th><td><input type="number" data-att="${d}.gems" aria-label="${d + 1}일째 보석" value="${x.gems == null ? '' : esc(x.gems)}" placeholder="${esc(cfgOf(d === 6 ? 'attendanceWeekGems' : 'attendanceGems'))} (기본)" min="0" max="300"></td><td class="tx"><input type="text" data-att="${d}.item" aria-label="${d + 1}일째 아이템" value="${esc(x.item || '')}" list="items" placeholder="없음">${x.item ? `<small>${esc(itemName(x.item))}</small>` : ''}</td><td><input type="number" data-att="${d}.count" aria-label="${d + 1}일째 개수" value="${esc(x.count || 0)}" min="0" max="99"></td></tr>`).join('')}</tbody></table></div><p class="hint">보석 칸을 비우면 기본값이에요. 보석 0 + 아이템이면 보석 대신 아이템을 줘요. 이벤트 기간엔 이벤트에 적은 보석·아이템이 이 표를 덮어요.</p></details>`;
 }
-// 1.0.1 [마을] 탭: 최근 접속 마을(둘러보기 풀, 최대 200곳) + 앱 안에 든 더미 마을
+// 1.0.1 [마을] 탭: 최근 접속 마을(둘러보기 풀, 최대 400곳) + 앱 안에 든 더미 마을
 let villRefs = [];
 // 1.0.4 폰 푸시 알림: 지금 모두에게 보내기 (서버 push.js → FCM 주제 all) + 최근 보낸 것
 let pushLog = null, pushMsg = '', pushBusy = false;
@@ -537,7 +537,7 @@ function testView() {
 const vNorm = s => String(s || '').toLowerCase().replace(/\s+/g, ''), vKey = r => vNorm(r.code) + ' ' + String(r.id || '').toLowerCase();
 const vMatch = (key, f) => { const k = vNorm(f), short = k.length > 2 && k.endsWith('마을') ? k.slice(0, -2) : k; return !k || key.includes(k) || key.includes(short); };
 const vHit = r => vMatch(vKey(r), vfind);
-const vfText = n => `'${esc(vfind)}' ${n}곳${n ? '' : vf === 'all' ? ' · 최근 접속한 200곳 안에 없어요' : " · 보기를 '모두'로 바꿔 보세요"}`;
+const vfText = n => `'${esc(vfind)}' ${n}곳${n ? '' : vf === 'all' ? ' · 최근 접속한 400곳 안에 없어요' : " · 보기를 '모두'로 바꿔 보세요"}`;
 document.addEventListener('input', e => {
   if (e.target.id !== 'vfind') return; vfind = e.target.value.trim(); let n = 0;
   document.querySelectorAll('[data-vk]').forEach(x => { const on = vMatch(x.dataset.vk, vfind); x.hidden = !on; if (on) n++; });
